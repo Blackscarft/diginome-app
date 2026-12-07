@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Filament\Resources\Receipts\Pages;
+
+use App\Filament\Resources\Receipts\ReceiptsResource;
+use Filament\Actions\Action;
+use Filament\Actions\EditAction;
+use Filament\Resources\Pages\ViewRecord;
+
+class ViewReceipt extends ViewRecord
+{
+    protected static string $resource = ReceiptsResource::class;
+
+    public function getTitle(): string
+    {
+        return 'Detail Penerimaan - ' . ($this->record->receipt_number ?? '-');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            EditAction::make(),
+            Action::make('back')
+                ->label('List Penerimaan')
+                ->icon('heroicon-o-arrow-left')
+                ->color('gray')
+                ->url($this->getResource()::getUrl('index')),
+        ];
+    }
+}

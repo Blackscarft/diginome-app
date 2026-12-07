@@ -24,9 +24,9 @@ class AccountTransactionResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowsRightLeft;
 
-    protected static string|UnitEnum|null $navigationGroup = ' Kas & Bank';
+    protected static string|UnitEnum|null $navigationGroup = 'Kas & Bank';
 
-    protected static ?string $navigationLabel = 'Mutasi';
+    protected static ?string $navigationLabel = 'Mutasi Bank';
 
     public static function form(Schema $schema): Schema
     {
