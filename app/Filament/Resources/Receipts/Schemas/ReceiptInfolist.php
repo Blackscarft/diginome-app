@@ -121,41 +121,41 @@ class ReceiptInfolist
                             ->placeholder('-'),
                     ]),
 
-                Section::make('Rincian Penerimaan')
-                    ->description('Daftar rincian donor dan sumber dana pada penerimaan ini.')
-                    ->columnSpanFull()
-                    ->schema([
-                        RepeatableEntry::make('details')
-                            ->hiddenLabel()
-                            ->placeholder('Belum ada rincian penerimaan.')
-                            ->schema([
-                                TextEntry::make('fundSource.fund_source_name')
-                                    ->label('Sumber Dana')
-                                    ->badge()
-                                    ->placeholder('-'),
+                // Section::make('Rincian Penerimaan')
+                //     ->description('Daftar rincian donor dan sumber dana pada penerimaan ini.')
+                //     ->columnSpanFull()
+                //     ->schema([
+                //         RepeatableEntry::make('details')
+                //             ->hiddenLabel()
+                //             ->placeholder('Belum ada rincian penerimaan.')
+                //             ->schema([
+                //                 TextEntry::make('fundSource.fund_source_name')
+                //                     ->label('Sumber Dana')
+                //                     ->badge()
+                //                     ->placeholder('-'),
 
-                                TextEntry::make('donor_snapshot_name')
-                                    ->label('Nama Donor'),
+                //                 TextEntry::make('donor_snapshot_name')
+                //                     ->label('Nama Donor'),
 
-                                TextEntry::make('amount')
-                                    ->label('Jumlah')
-                                    ->numeric(decimalPlaces: 2)
-                                    ->prefix('Rp '),
+                //                 TextEntry::make('amount')
+                //                     ->label('Jumlah')
+                //                     ->numeric(decimalPlaces: 2)
+                //                     ->prefix('Rp '),
 
-                                TextEntry::make('external_receipt_detail_id')
-                                    ->label('External Detail ID')
-                                    ->placeholder('-'),
+                //                 TextEntry::make('external_receipt_detail_id')
+                //                     ->label('External Detail ID')
+                //                     ->placeholder('-'),
 
-                                TextEntry::make('external_donor_id')
-                                    ->label('External Donor ID')
-                                    ->placeholder('-'),
+                //                 TextEntry::make('external_donor_id')
+                //                     ->label('External Donor ID')
+                //                     ->placeholder('-'),
 
-                                TextEntry::make('external_fund_source_id')
-                                    ->label('External Fund Source ID')
-                                    ->placeholder('-'),
-                            ])
-                            ->columns(3),
-                    ]),
+                //                 TextEntry::make('external_fund_source_id')
+                //                     ->label('External Fund Source ID')
+                //                     ->placeholder('-'),
+                //             ])
+                //             ->columns(3),
+                //     ]),
             ]);
     }
 }

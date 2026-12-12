@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Reconciliations\RelationManagers;
 
+use App\Filament\Actions\OpenTransactionWorkflowAction;
 use App\Filament\Resources\Reconciliations\Pages\ViewReconciliation;
 use App\Filament\Resources\Reconciliations\Schemas\ReconciliationMatchFields;
 use Filament\Actions\BulkActionGroup;
@@ -102,6 +103,7 @@ class MatchesRelationManager extends RelationManager
                 CreateAction::make(),
             ])
             ->recordActions([
+                OpenTransactionWorkflowAction::makeFromMatch(),
                 EditAction::make(),
                 DeleteAction::make(),
             ])

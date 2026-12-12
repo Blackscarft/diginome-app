@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             // Utility Seeders
             RoleSeeder::class,
             UserSeeder::class,
+            WorkflowPermissionSeeder::class,
 
             // COA Master Data
             AccountSeeder::class,

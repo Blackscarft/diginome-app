@@ -1,0 +1,62 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\TransactionWorkflow;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\Feature\Concerns\CreatesWorkflowData;
+use Tests\TestCase;
+
+class TransactionWorkflowPageTest extends TestCase
+{
+    use CreatesWorkflowData;
+    use DatabaseTransactions;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutVite();
+        $this->setUpWorkflowData();
+    }
+
+    public function test_page_renders_for_authorized_user(): void
+    {
+        $receipt = $this->makeReceipt('transfer');
+
+        $url = TransactionWorkflow::getUrl([
+            'type' => 'receipt',
+            'record' => $receipt->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get($url)
+            ->assertOk()
+            ->assertSee($receipt->receipt_number)
+            ->assertSee('Timeline Workflow')
+            ->assertSee('Riwayat Aktivitas')
+            ->assertSee('Ajukan');
+    }
+
+    public function test_page_returns_404_for_unknown_type(): void
+    {
+        $receipt = $this->makeReceipt('transfer');
+
+        $url = TransactionWorkflow::getUrl([
+            'type' => 'bogus',
+            'record' => $receipt->id,
+        ]);
+
+        $this->actingAs($this->admin)->get($url)->assertNotFound();
+    }
+
+    public function test_page_returns_404_for_missing_record(): void
+    {
+        $url = TransactionWorkflow::getUrl([
+            'type' => 'receipt',
+            'record' => 999999,
+        ]);
+
+        $this->actingAs($this->admin)->get($url)->assertNotFound();
+    }
+}

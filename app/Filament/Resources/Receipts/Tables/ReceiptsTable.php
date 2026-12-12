@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Receipts\Tables;
 
+use App\Filament\Actions\OpenTransactionWorkflowAction;
 use App\Jobs\GenerateReceiptExportJob;
 use App\Models\Receipt;
 use Filament\Actions\Action;
@@ -204,6 +205,7 @@ class ReceiptsTable
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
+                OpenTransactionWorkflowAction::make(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
