@@ -13,6 +13,13 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
  * (biasanya memakai saveQuietly()), sedangkan perubahan data dari form
  * tetap tercatat otomatis lewat model event.
  */
+
+/**
+ * @method static void created(\Closure $callback)
+ * @method static void updated(\Closure $callback)
+ * @method static void deleted(\Closure $callback)
+ * @var \Illuminate\Contracts\Auth\Guard auth()
+ */
 trait HasWorkflowLogs
 {
     protected static function bootHasWorkflowLogs(): void
