@@ -2,11 +2,13 @@
 
 namespace App\Services\Workflows;
 
+use App\Models\ApprovalTransaction;
 use App\Models\Reconciliation;
 use App\Models\Receipt;
 use App\Models\User;
 use App\Models\VerificationTransaction;
 use App\Services\Shared\ReconciliationService;
+use App\Services\Shared\TransactionApprovalService;
 use App\Services\Shared\TransactionVerificationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
@@ -16,15 +18,16 @@ use Illuminate\Validation\ValidationException;
 /**
  * Orkestrasi alur kerja penerimaan (Receipt).
  *
- * Hanya mengatur urutan proses bisnis: pengajuan, rekonsiliasi, verifikasi.
- * Approval & posting belum diimplementasikan karena struktur bisnis/akuntansi
- * belum tersedia; tahap tersebut dikembalikan sebagai "unavailable".
+ * Mengatur urutan proses bisnis: pengajuan, rekonsiliasi, verifikasi, dan
+ * persetujuan. Posting jurnal belum diimplementasikan karena struktur
+ * akuntansi (tabel jurnal & mapping akun) belum tersedia.
  */
 class ReceiptWorkflowService
 {
     public function __construct(
         private readonly TransactionVerificationService $verification,
         private readonly ReconciliationService $reconciliation,
+        private readonly TransactionApprovalService $approval,
     ) {
     }
 
@@ -113,6 +116,42 @@ class ReceiptWorkflowService
         $this->verification->cancel($verification, $note, $performedBy);
     }
 
+    public function submitApproval(Receipt $receipt, int $performedBy): ApprovalTransaction
+    {
+        return $this->approval->openOrCreate($receipt, $performedBy);
+    }
+
+    public function approve(
+        Receipt $receipt,
+        ApprovalTransaction $approval,
+        float $approvedAmount,
+        ?string $note,
+        int $performedBy,
+    ): void {
+        $this->assertApprovalBelongsTo($receipt, $approval);
+        $this->approval->approve($approval, $approvedAmount, $note, $performedBy);
+    }
+
+    public function reject(
+        Receipt $receipt,
+        ApprovalTransaction $approval,
+        string $note,
+        int $performedBy,
+    ): void {
+        $this->assertApprovalBelongsTo($receipt, $approval);
+        $this->approval->reject($approval, $note, $performedBy);
+    }
+
+    public function cancelApproval(
+        Receipt $receipt,
+        ApprovalTransaction $approval,
+        ?string $note,
+        int $performedBy,
+    ): void {
+        $this->assertApprovalBelongsTo($receipt, $approval);
+        $this->approval->cancel($approval, $note, $performedBy);
+    }
+
     /* ---------------------------------------------------------------------
      | Aturan pengajuan
      | --------------------------------------------------------------------- */
@@ -179,6 +218,19 @@ class ReceiptWorkflowService
         return $receipt->verificationTransactions()->latest('id')->first();
     }
 
+    public function activeApproval(Receipt $receipt): ?ApprovalTransaction
+    {
+        return $receipt->approvalTransactions()
+            ->where('status', ApprovalTransaction::STATUS_PENDING)
+            ->latest('id')
+            ->first();
+    }
+
+    public function latestApproval(Receipt $receipt): ?ApprovalTransaction
+    {
+        return $receipt->approvalTransactions()->latest('id')->first();
+    }
+
     /**
      * Timeline workflow berdasarkan status aktual di database.
      *
@@ -189,6 +241,7 @@ class ReceiptWorkflowService
         $status = $receipt->status;
         $latestReconciliation = $this->latestReconciliation($receipt);
         $latestVerification = $this->latestVerification($receipt);
+        $latestApproval = $this->latestApproval($receipt);
 
         return [
             $this->stage(
@@ -199,12 +252,7 @@ class ReceiptWorkflowService
             ),
             $this->reconciliationStage($receipt, $status, $latestReconciliation),
             $this->verificationStage($status, $latestVerification),
-            $this->stage(
-                key: 'approval',
-                label: 'Persetujuan',
-                state: 'unavailable',
-                description: 'Modul persetujuan belum tersedia di aplikasi (tidak ada status/tabel approval).',
-            ),
+            $this->approvalStage($status, $latestApproval),
             $this->stage(
                 key: 'posting',
                 label: 'Posting Jurnal',
@@ -275,6 +323,25 @@ class ReceiptWorkflowService
                 });
             });
 
+        $receipt->approvalTransactions()
+            ->with(['logs.performedBy'])
+            ->get()
+            ->each(function (ApprovalTransaction $approval) use (&$history): void {
+                $approval->logs->each(function ($log) use (&$history, $approval): void {
+                    $history[] = [
+                        'at' => $log->performed_at,
+                        'title' => 'Persetujuan: ' . $this->approvalActionLabel($log->action),
+                        'description' => trim(implode(' • ', array_filter([
+                            $approval->approval_number,
+                            $log->notes,
+                        ]))),
+                        'actor' => $log->performedBy?->name ?? 'Sistem',
+                        'color' => $this->approvalActionColor($log->action),
+                        'source' => 'approval',
+                    ];
+                });
+            });
+
         return collect($history)
             ->filter(fn (array $item): bool => $item['at'] !== null)
             ->sortByDesc(fn (array $item): int => $item['at'] instanceof Carbon ? $item['at']->getTimestamp() : 0)
@@ -300,7 +367,13 @@ class ReceiptWorkflowService
             );
         }
 
-        if (in_array($status, [Receipt::STATUS_MATCHED, Receipt::STATUS_PENDING_VERIFICATION, Receipt::STATUS_VERIFIED], true)) {
+        if (in_array($status, [
+            Receipt::STATUS_MATCHED,
+            Receipt::STATUS_PENDING_VERIFICATION,
+            Receipt::STATUS_VERIFIED,
+            Receipt::STATUS_PENDING_APPROVAL,
+            Receipt::STATUS_APPROVED,
+        ], true)) {
             return $this->stage(
                 key: 'reconciliation',
                 label: 'Rekonsiliasi Bank',
@@ -333,7 +406,11 @@ class ReceiptWorkflowService
      */
     protected function verificationStage(?string $status, ?VerificationTransaction $verification): array
     {
-        if ($status === Receipt::STATUS_VERIFIED) {
+        if (in_array($status, [
+            Receipt::STATUS_VERIFIED,
+            Receipt::STATUS_PENDING_APPROVAL,
+            Receipt::STATUS_APPROVED,
+        ], true)) {
             return $this->stage(
                 key: 'verification',
                 label: 'Verifikasi',
@@ -367,6 +444,59 @@ class ReceiptWorkflowService
         return $this->stage(
             key: 'verification',
             label: 'Verifikasi',
+            state: 'pending',
+            description: 'Menunggu tahap sebelumnya selesai.',
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function approvalStage(?string $status, ?ApprovalTransaction $approval): array
+    {
+        if ($status === Receipt::STATUS_APPROVED) {
+            return $this->stage(
+                key: 'approval',
+                label: 'Persetujuan',
+                state: 'done',
+                description: $approval
+                    ? 'Disetujui oleh ' . ($approval->approvedBy?->name ?? 'pemberi persetujuan') . ' pada ' . ($approval->approved_at?->format('d M Y H:i') ?? '-') . '.'
+                    : 'Transaksi sudah disetujui.',
+            );
+        }
+
+        if ($approval && $approval->status === ApprovalTransaction::STATUS_REJECTED) {
+            return $this->stage(
+                key: 'approval',
+                label: 'Persetujuan',
+                state: 'rejected',
+                description: 'Ditolak: ' . ($approval->approval_note ?? '-'),
+            );
+        }
+
+        if ($status === Receipt::STATUS_PENDING_APPROVAL) {
+            return $this->stage(
+                key: 'approval',
+                label: 'Persetujuan',
+                state: 'in_progress',
+                description: $approval
+                    ? 'Menunggu keputusan persetujuan (' . $approval->approval_number . ').'
+                    : 'Siap diproses oleh pemberi persetujuan.',
+            );
+        }
+
+        if ($status === Receipt::STATUS_VERIFIED) {
+            return $this->stage(
+                key: 'approval',
+                label: 'Persetujuan',
+                state: 'pending',
+                description: 'Siap diajukan untuk persetujuan.',
+            );
+        }
+
+        return $this->stage(
+            key: 'approval',
+            label: 'Persetujuan',
             state: 'pending',
             description: 'Menunggu tahap sebelumnya selesai.',
         );
@@ -411,6 +541,10 @@ class ReceiptWorkflowService
             'submitted' => 'Transaksi diajukan',
             'verification_started' => 'Verifikasi dimulai',
             'verification_accepted' => 'Verifikasi diterima',
+            'approval_submitted' => 'Diajukan untuk persetujuan',
+            'approval_approved' => 'Persetujuan disetujui',
+            'approval_rejected' => 'Persetujuan ditolak',
+            'approval_cancelled' => 'Persetujuan dibatalkan',
             'deleted' => 'Transaksi dihapus',
             default => str($action ?? '-')->replace('_', ' ')->title()->toString(),
         };
@@ -419,9 +553,9 @@ class ReceiptWorkflowService
     protected function workflowActionColor(?string $action): string
     {
         return match ($action) {
-            'submitted', 'verification_accepted' => 'success',
+            'submitted', 'verification_accepted', 'approval_submitted', 'approval_approved' => 'success',
             'verification_started' => 'info',
-            'deleted' => 'danger',
+            'approval_rejected', 'approval_cancelled', 'deleted' => 'danger',
             default => 'gray',
         };
     }
@@ -447,6 +581,27 @@ class ReceiptWorkflowService
         };
     }
 
+    protected function approvalActionLabel(?string $action): string
+    {
+        return match ($action) {
+            'created' => 'Dibuat',
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
+            'cancelled' => 'Dibatalkan',
+            default => str($action ?? '-')->replace('_', ' ')->title()->toString(),
+        };
+    }
+
+    protected function approvalActionColor(?string $action): string
+    {
+        return match ($action) {
+            'approved' => 'success',
+            'rejected' => 'danger',
+            'cancelled' => 'warning',
+            default => 'gray',
+        };
+    }
+
     /* ---------------------------------------------------------------------
      | Guard
      | --------------------------------------------------------------------- */
@@ -459,6 +614,18 @@ class ReceiptWorkflowService
         ) {
             throw ValidationException::withMessages([
                 'verification' => 'Data verifikasi tidak sesuai dengan transaksi.',
+            ]);
+        }
+    }
+
+    protected function assertApprovalBelongsTo(Receipt $receipt, ApprovalTransaction $approval): void
+    {
+        if (
+            $approval->transactionable_type !== $receipt->getMorphClass()
+            || (int) $approval->transactionable_id !== (int) $receipt->getKey()
+        ) {
+            throw ValidationException::withMessages([
+                'approval' => 'Data persetujuan tidak sesuai dengan transaksi.',
             ]);
         }
     }

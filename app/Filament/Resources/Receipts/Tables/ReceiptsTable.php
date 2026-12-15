@@ -102,6 +102,8 @@ class ReceiptsTable
                         'pending_reconciliation' => 'warning',
                         'pending_verification' => 'info',
                         'verified' => 'success',
+                        'pending_approval' => 'warning',
+                        'approved' => 'success',
                         'matched' => 'success',
                         default => 'gray',
                     }),
@@ -178,6 +180,8 @@ class ReceiptsTable
                         'pending_reconciliation' => 'Pending Reconciliation',
                         'pending_verification' => 'Pending Verification',
                         'verified' => 'Verified',
+                        'pending_approval' => 'Pending Approval',
+                        'approved' => 'Approved',
                         'matched' => 'Matched',
                     ]),
 

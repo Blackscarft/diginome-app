@@ -10,8 +10,8 @@
             $statusColor = match ($receipt->status) {
                 'draft' => 'gray',
                 'pending_reconciliation' => 'warning',
-                'matched', 'verified' => 'success',
-                'pending_verification' => 'info',
+                'matched', 'verified', 'approved' => 'success',
+                'pending_verification', 'pending_approval' => 'info',
                 default => 'gray',
             };
 
@@ -559,8 +559,8 @@
             </x-filament::section>
 
             {{-- Referensi proses --}}
-            @if ($latestReconciliation || $latestVerification)
-                <x-filament::section heading="Referensi Proses" description="Data rekonsiliasi dan verifikasi terakhir.">
+            @if ($latestReconciliation || $latestVerification || $latestApproval)
+                <x-filament::section heading="Referensi Proses" description="Data rekonsiliasi, verifikasi, dan persetujuan terakhir.">
                     <div class="twf-ref-grid">
                         <div>
                             <div class="twf-ref-label">Rekonsiliasi Terakhir</div>
@@ -587,12 +587,26 @@
                                 <div class="twf-ref-note">Belum ada verifikasi.</div>
                             @endif
                         </div>
+                        <div>
+                            <div class="twf-ref-label">Persetujuan Terakhir</div>
+                            @if ($latestApproval)
+                                <div class="twf-ref-value">
+                                    {{ $latestApproval->approval_number }}
+                                    &middot; {{ $latestApproval->status_label }}
+                                </div>
+                                @if ($latestApproval->approval_note)
+                                    <div class="twf-ref-note">{{ $latestApproval->approval_note }}</div>
+                                @endif
+                            @else
+                                <div class="twf-ref-note">Belum ada proses persetujuan.</div>
+                            @endif
+                        </div>
                     </div>
                 </x-filament::section>
             @endif
 
             {{-- C. Riwayat aktivitas --}}
-            <x-filament::section heading="Riwayat Aktivitas" description="Gabungan log workflow, rekonsiliasi, dan verifikasi.">
+            <x-filament::section heading="Riwayat Aktivitas" description="Gabungan log workflow, rekonsiliasi, verifikasi, dan persetujuan.">
                 @if ($history === [])
                     <div class="twf-empty">Belum ada riwayat aktivitas.</div>
                 @else
@@ -602,6 +616,7 @@
                                 $sourceLabel = match ($entry['source']) {
                                     'reconciliation' => 'Rekonsiliasi',
                                     'verification' => 'Verifikasi',
+                                    'approval' => 'Persetujuan',
                                     default => 'Workflow',
                                 };
                             @endphp

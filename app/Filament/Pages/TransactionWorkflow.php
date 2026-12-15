@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Receipt;
+use App\Models\RejectionReason;
 use App\Models\VerificationTransaction;
 use App\Services\Workflows\ReceiptWorkflowService;
 use App\Workflows\TransactionTypeResolver;
@@ -93,6 +94,7 @@ class TransactionWorkflow extends Page
         $errors = $service->submissionErrors($receipt);
         $activeVerification = $service->activeVerification($receipt);
         $canVerify = (bool) auth()->user()?->can('verify', $receipt);
+        $canApprove = (bool) auth()->user()?->can('approve', $receipt);
 
         return [
             Action::make('submit')
@@ -207,11 +209,113 @@ class TransactionWorkflow extends Page
 
             Action::make('submitApproval')
                 ->label('Ajukan Persetujuan')
-                ->icon('heroicon-o-lock-closed')
-                ->color('gray')
-                ->disabled()
-                ->tooltip('Modul persetujuan belum tersedia di aplikasi.')
-                ->visible(fn (): bool => $receipt->status === Receipt::STATUS_VERIFIED),
+                ->icon('heroicon-o-check-badge')
+                ->color('primary')
+                ->requiresConfirmation()
+                ->modalHeading('Ajukan persetujuan')
+                ->modalDescription('Transaksi akan dikirim ke tahap persetujuan.')
+                ->modalSubmitActionLabel('Ajukan')
+                ->visible(fn (): bool => $receipt->status === Receipt::STATUS_VERIFIED
+                    && (bool) auth()->user()?->can('submit', $receipt))
+                ->action(function () use ($service, $receipt, $userId): void {
+                    if (! $userId) {
+                        return;
+                    }
+
+                    $this->runTransition(
+                        fn () => $service->submitApproval($receipt, $userId),
+                        'Transaksi diajukan untuk persetujuan',
+                    );
+                }),
+
+            Action::make('approval')
+                ->label('Persetujuan')
+                ->icon('heroicon-o-check-badge')
+                ->color('success')
+                ->modalHeading('Proses persetujuan')
+                ->modalDescription('Pilih setujui atau tolak. Penolakan wajib menyertakan alasan.')
+                ->modalSubmitActionLabel('Simpan')
+                ->visible(fn (): bool => $canApprove
+                    && $receipt->status === Receipt::STATUS_PENDING_APPROVAL
+                    && $service->activeApproval($receipt) !== null)
+                ->schema([
+                    Select::make('decision')
+                        ->label('Keputusan')
+                        ->options([
+                            'approve' => 'Setujui',
+                            'reject' => 'Tolak',
+                        ])
+                        ->default('approve')
+                        ->required()
+                        ->live(),
+
+                    TextInput::make('approved_amount')
+                        ->label('Nominal Disetujui')
+                        ->numeric()
+                        ->prefix('Rp')
+                        ->default(fn (): float => (float) ($service->activeApproval($receipt)?->expected_amount ?? $receipt->gross_amount))
+                        ->visible(fn (Get $get): bool => $get('decision') !== 'reject')
+                        ->required(fn (Get $get): bool => $get('decision') !== 'reject'),
+
+                    Select::make('rejection_reason_id')
+                        ->label('Alasan Penolakan')
+                        ->options(fn (): array => RejectionReason::query()
+                            ->where('is_active', true)
+                            ->orderBy('code')
+                            ->get()
+                            ->mapWithKeys(fn (RejectionReason $reason): array => [
+                                $reason->id => '[' . $reason->code . '] ' . $reason->description,
+                            ])
+                            ->all())
+                        ->searchable()
+                        ->visible(fn (Get $get): bool => $get('decision') === 'reject')
+                        ->required(fn (Get $get): bool => $get('decision') === 'reject'),
+
+                    Textarea::make('note')
+                        ->label('Catatan')
+                        ->rows(3),
+                ])
+                ->action(function (array $data) use ($service, $receipt, $userId): void {
+                    if (! $userId) {
+                        return;
+                    }
+
+                    $approval = $service->activeApproval($receipt);
+
+                    if (! $approval) {
+                        Notification::make()
+                            ->title('Sesi persetujuan tidak ditemukan')
+                            ->warning()
+                            ->send();
+
+                        return;
+                    }
+
+                    $note = $data['note'] ?? null;
+
+                    if (($data['decision'] ?? 'approve') === 'reject') {
+                        $this->runTransition(
+                            fn () => $service->reject(
+                                $receipt,
+                                $approval,
+                                $this->composeRejectionNote($data['rejection_reason_id'] ?? null, $note),
+                                $userId,
+                            ),
+                            'Persetujuan ditolak',
+                        );
+
+                        return;
+                    }
+
+                    $amount = isset($data['approved_amount'])
+                        ? (float) $data['approved_amount']
+                        : (float) $approval->expected_amount;
+
+                    $this->runTransition(
+                        fn () => $service->approve($receipt, $approval, $amount, $note, $userId),
+                        'Transaksi disetujui',
+                    );
+                }),
 
             Action::make('back')
                 ->label('Kembali')
@@ -236,6 +340,8 @@ class TransactionWorkflow extends Page
                 'submissionErrors' => [],
                 'activeVerification' => null,
                 'latestVerification' => null,
+                'activeApproval' => null,
+                'latestApproval' => null,
                 'latestReconciliation' => null,
                 'creatorName' => null,
                 'fundNames' => [],
@@ -255,11 +361,25 @@ class TransactionWorkflow extends Page
             'submissionErrors' => $service->submissionErrors($receipt),
             'activeVerification' => $service->activeVerification($receipt),
             'latestVerification' => $service->latestVerification($receipt),
+            'activeApproval' => $service->activeApproval($receipt),
+            'latestApproval' => $service->latestApproval($receipt),
             'latestReconciliation' => $service->latestReconciliation($receipt),
             'creatorName' => $creator?->performedBy?->name,
             'fundNames' => $receipt->fundNames(),
             'donorNames' => $receipt->donorNames(),
         ];
+    }
+
+    protected function composeRejectionNote(mixed $reasonId, ?string $note): string
+    {
+        $reason = filled($reasonId)
+            ? RejectionReason::query()->find($reasonId)
+            : null;
+
+        return trim(implode(' — ', array_filter([
+            $reason ? '[' . $reason->code . '] ' . $reason->description : null,
+            filled($note) ? trim((string) $note) : null,
+        ])));
     }
 
     /**

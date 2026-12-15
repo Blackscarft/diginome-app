@@ -139,7 +139,7 @@ class ReceiptWorkflowServiceTest extends TestCase
         $this->assertSame('done', $stages['input']['state']);
         $this->assertSame('pending', $stages['reconciliation']['state']);
         $this->assertSame('pending', $stages['verification']['state']);
-        $this->assertSame('unavailable', $stages['approval']['state']);
+        $this->assertSame('pending', $stages['approval']['state']);
         $this->assertSame('unavailable', $stages['posting']['state']);
 
         $this->service->submit($receipt, $this->admin->id);

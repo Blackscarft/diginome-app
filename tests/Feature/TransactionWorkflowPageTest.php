@@ -59,4 +59,19 @@ class TransactionWorkflowPageTest extends TestCase
 
         $this->actingAs($this->admin)->get($url)->assertNotFound();
     }
+
+    public function test_verified_receipt_shows_submit_approval_action(): void
+    {
+        $receipt = $this->makeReceipt('transfer', \App\Models\Receipt::STATUS_VERIFIED);
+
+        $url = TransactionWorkflow::getUrl([
+            'type' => 'receipt',
+            'record' => $receipt->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get($url)
+            ->assertOk()
+            ->assertSee('Ajukan Persetujuan');
+    }
 }

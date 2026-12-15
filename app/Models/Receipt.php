@@ -25,6 +25,10 @@ class Receipt extends Model
 
     public const STATUS_VERIFIED = 'verified';
 
+    public const STATUS_PENDING_APPROVAL = 'pending_approval';
+
+    public const STATUS_APPROVED = 'approved';
+
     protected $table = 'receipts';
 
     protected $fillable = [
@@ -75,6 +79,11 @@ class Receipt extends Model
         return $this->morphMany(ReconciliationMatch::class, 'transactionable');
     }
 
+    public function approvalTransactions(): MorphMany
+    {
+        return $this->morphMany(ApprovalTransaction::class, 'transactionable');
+    }
+
     /**
      * @return array<string, string>
      */
@@ -86,6 +95,8 @@ class Receipt extends Model
             self::STATUS_MATCHED => 'Sudah Dicocokkan',
             self::STATUS_PENDING_VERIFICATION => 'Menunggu Verifikasi',
             self::STATUS_VERIFIED => 'Terverifikasi',
+            self::STATUS_PENDING_APPROVAL => 'Menunggu Persetujuan',
+            self::STATUS_APPROVED => 'Disetujui',
         ];
     }
 

@@ -104,6 +104,8 @@ class ReceiptInfolist
                                 'pending_reconciliation' => 'warning',
                                 'pending_verification' => 'info',
                                 'verified' => 'success',
+                                'pending_approval' => 'warning',
+                                'approved' => 'success',
                                 'matched' => 'success',
                                 default => 'gray',
                             }),

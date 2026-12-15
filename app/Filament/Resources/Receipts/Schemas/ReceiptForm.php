@@ -87,6 +87,8 @@ class ReceiptForm
                                 'pending_reconciliation' => 'Pending Reconciliation',
                                 'pending_verification' => 'Pending Verification',
                                 'verified' => 'Verified',
+                                'pending_approval' => 'Pending Approval',
+                                'approved' => 'Approved',
                                 'matched' => 'Matched',
                             ])
                             ->default('draft')
