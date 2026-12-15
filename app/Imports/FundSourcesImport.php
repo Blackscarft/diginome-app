@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Models\Account;
 use App\Models\Fund;
 use App\Models\FundProgram;
 use App\Models\FundSource;
@@ -63,6 +64,11 @@ class FundSourcesImport implements
     public function onRow(Row $excelRow): void
     {
         $row = $excelRow->toArray();
+
+        // Kolom akun opsional; kosong dinormalisasi menjadi null agar lolos validasi exists.
+        $kodeAkun = trim((string) ($row['kode_akun'] ?? ''));
+        $row['kode_akun'] = $kodeAkun !== '' ? $kodeAkun : null;
+
         try{
             // Cari Fund berdasarkan kode sumber dana.
             $partJenisSumber = explode(
@@ -93,6 +99,12 @@ class FundSourcesImport implements
                 'jenis_sumber' => [
                     'required',
                     'exists:funds,id',
+                ],
+
+                'kode_akun' => [
+                    'nullable',
+                    'string',
+                    'exists:accounts,account_code',
                 ],
 
                 'kode_sumber_dana' => [
@@ -136,6 +148,12 @@ class FundSourcesImport implements
                 'jenis_sumber.exists' =>
                     'Sumber dana tidak ditemukan di database.',
 
+                'kode_akun.string' =>
+                    'Kode akun COA harus berupa teks.',
+
+                'kode_akun.exists' =>
+                    'Kode akun COA tidak ditemukan di database.',
+
                 'kode_sumber_dana.required' =>
                     'Kode sumber dana wajib diisi.',
 
@@ -176,12 +194,18 @@ class FundSourcesImport implements
                 return;
             }
 
+            // Kode akun COA opsional: null jika tidak diisi.
+            $accountId = filled($row['kode_akun'] ?? null)
+                ? Account::where('account_code', $row['kode_akun'])->value('id')
+                : null;
+
             // Simpan data.
-            DB::transaction(function () use ($row, $fund) {
+            DB::transaction(function () use ($row, $fund, $accountId) {
 
                 FundSource::create([
                     'parent_id'         => (int) $row['parent_id'],
                     'fund_id'           => $fund->id,
+                    'account_id'        => $accountId,
                     'external_source_id' => $row['external_source_id'] ?? null,
                     'fund_source_code'  => $row['kode_sumber_dana'],
                     'fund_source_name'  => $row['nama_sumber_dana'],

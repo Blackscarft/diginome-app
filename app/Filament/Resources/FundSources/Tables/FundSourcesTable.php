@@ -9,6 +9,7 @@ use Filament\Actions\EditAction;
 use Filament\Tables\Table;
 
 use Filament\Tables\Columns\TextColumn;
+use Illuminate\Database\Eloquent\Builder;
 
 use Filament\Actions\ExportAction;
 use App\Filament\Exports\FundSourceExporter;
@@ -26,6 +27,7 @@ class FundSourcesTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('account'))
             ->heading('Daftar Sumber Dana')
             ->description('Kelola data sumber dana atau campaign.') 
             ->columns([
@@ -36,6 +38,15 @@ class FundSourcesTable
                 TextColumn::make('fund.fund_name')
                     ->label('Jenis Sumber')
                     ->badge(),
+
+                TextColumn::make('account_label')
+                    ->label('Akun COA')
+                    ->placeholder('-')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query
+                        ->whereHas('account', fn (Builder $accountQuery): Builder => $accountQuery
+                            ->where('account_code', 'like', "%{$search}%")
+                            ->orWhere('account_name', 'like', "%{$search}%")))
+                    ->toggleable(),
 
                 TextColumn::make('fund_source_code')
                     ->label('Kode')

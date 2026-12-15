@@ -18,6 +18,10 @@ class FundSourceExporter extends Exporter
             ExportColumn::make('parent_id'),
             ExportColumn::make('fund.fund_name')
                 ->label('Jenis Sumber'),
+            ExportColumn::make('account.account_code')
+                ->label('Kode Akun COA'),
+            ExportColumn::make('account.account_name')
+                ->label('Akun COA'),
             ExportColumn::make('external_source_id')
                 ->label('ID Sumber External'),
             ExportColumn::make('fund_source_code')

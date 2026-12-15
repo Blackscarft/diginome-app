@@ -13,6 +13,7 @@ class FundSource extends Model
     protected $fillable = [
         'parent_id',
         'fund_id',
+        'account_id',
         'external_source_id',
         'fund_source_code',
         'fund_source_name',
@@ -31,6 +32,18 @@ class FundSource extends Model
     public function fund(): BelongsTo
     {
         return $this->belongsTo(Fund::class);
+    }
+
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(Account::class);
+    }
+
+    public function getAccountLabelAttribute(): ?string
+    {
+        return $this->account
+            ? "{$this->account->account_code} - {$this->account->account_name}"
+            : null;
     }
 
     public function parent()

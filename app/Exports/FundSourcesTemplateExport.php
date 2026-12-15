@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Models\Account;
 use App\Models\Fund;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -22,6 +23,7 @@ class FundSourcesTemplateExport implements FromArray, WithHeadings, WithStyles, 
         return [
             'parent_id',
             'jenis_sumber',
+            'kode_akun',
             'external_source_id',
             'kode_sumber_dana',
             'nama_sumber_dana',
@@ -44,6 +46,15 @@ class FundSourcesTemplateExport implements FromArray, WithHeadings, WithStyles, 
                     ]);
         $sumberList = '"' . $sumber->values()->implode(',') . '"';
 
+        $akun = Account::query()
+                    ->where('is_postable', true)
+                    ->where('is_active', true)
+                    ->orderBy('account_code')
+                    ->pluck('account_code')
+                    ->toArray();
+
+        $akunList = '"' . implode(',', $akun) . '"';
+
         for ($row = 2; $row <= 100; $row++) {
             // Parent ID
             $validationParent = $sheet->getCell("A{$row}")->getDataValidation();
@@ -65,8 +76,22 @@ class FundSourcesTemplateExport implements FromArray, WithHeadings, WithStyles, 
             $validation->setPrompt('Silakan pilih jenis sumber.');
             $validation->setFormula1($sumberList);
 
+            // Kode Akun COA
+            $validation = $sheet->getCell("C{$row}")->getDataValidation();
+            $validation->setType(DataValidation::TYPE_LIST);
+            $validation->setErrorStyle(DataValidation::STYLE_STOP);
+            $validation->setAllowBlank(true);
+            $validation->setShowInputMessage(true);
+            $validation->setShowErrorMessage(true);
+            $validation->setShowDropDown(true);
+            $validation->setErrorTitle('Input tidak valid');
+            $validation->setError('Harap pilih nilai dari dropdown.');
+            $validation->setPromptTitle('Pilih Kode Akun COA');
+            $validation->setPrompt('Silakan pilih kode akun COA untuk pemetaan jurnal sumber dana.');
+            $validation->setFormula1($akunList);
+
             // is_restricted
-            $validation = $sheet->getCell("H{$row}")->getDataValidation();
+            $validation = $sheet->getCell("I{$row}")->getDataValidation();
             $validation->setType(DataValidation::TYPE_LIST);
             $validation->setErrorStyle(DataValidation::STYLE_STOP);
             $validation->setAllowBlank(true);
@@ -81,7 +106,7 @@ class FundSourcesTemplateExport implements FromArray, WithHeadings, WithStyles, 
             $validation->setFormula1('"1,0"');
 
             // is_active
-            $validation = $sheet->getCell("I{$row}")->getDataValidation();
+            $validation = $sheet->getCell("J{$row}")->getDataValidation();
             $validation->setType(DataValidation::TYPE_LIST);
             $validation->setErrorStyle(DataValidation::STYLE_STOP);
             $validation->setAllowBlank(true);
