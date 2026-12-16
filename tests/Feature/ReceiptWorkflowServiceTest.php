@@ -171,4 +171,33 @@ class ReceiptWorkflowServiceTest extends TestCase
         $this->assertNotNull($submit);
         $this->assertSame($this->admin->name, $submit['actor']);
     }
+
+    public function test_posting_accounts_map_cash_bank_and_fund_source(): void
+    {
+        $receipt = $this->makeReceipt('transfer');
+        [$bankCoa, $fundCoa] = $this->attachPostingAccounts($receipt);
+
+        $posting = $this->service->postingAccounts($receipt->fresh());
+
+        $this->assertTrue($posting['is_complete']);
+        $this->assertSame($bankCoa->account_code, $posting['cash_bank']['code']);
+        $this->assertSame('Debit', $posting['cash_bank']['role']);
+        $this->assertSame(100000.0, $posting['cash_bank']['amount']);
+
+        $this->assertCount(1, $posting['fund_sources']);
+        $this->assertSame($fundCoa->account_code, $posting['fund_sources'][0]['code']);
+        $this->assertSame('Kredit', $posting['fund_sources'][0]['role']);
+        $this->assertSame(100000.0, $posting['fund_sources'][0]['amount']);
+    }
+
+    public function test_posting_accounts_flags_missing_mapping(): void
+    {
+        $receipt = $this->makeReceipt('transfer');
+
+        $posting = $this->service->postingAccounts($receipt);
+
+        $this->assertFalse($posting['is_complete']);
+        $this->assertNull($posting['cash_bank']['code']);
+        $this->assertCount(2, $posting['missing']);
+    }
 }

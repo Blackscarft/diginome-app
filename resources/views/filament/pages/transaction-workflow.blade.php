@@ -21,6 +21,15 @@
                 ['label' => 'Donatur', 'value' => $donorNames ? implode(', ', $donorNames) : '-'],
                 ['label' => 'Metode Pembayaran', 'value' => $methodOptions[$receipt->payment_method] ?? $receipt->payment_method ?? '-'],
                 ['label' => 'Rekening Kas/Bank', 'value' => $receipt->accountableName()],
+                [
+                    'label' => 'Akun Kas/Bank (COA)',
+                    'value' => $postingAccounts['cash_bank']['code']
+                        ? $postingAccounts['cash_bank']['code'] . ' - ' . $postingAccounts['cash_bank']['name']
+                        : '-',
+                    'hint' => $postingAccounts['cash_bank']['code']
+                        ? null
+                        : 'Belum dipetakan pada master rekening kas/bank.',
+                ],
                 ['label' => 'Fund', 'value' => $fundNames ? implode(', ', $fundNames) : '-'],
                 ['label' => 'Program', 'value' => '-', 'hint' => 'Data penerimaan belum terhubung ke program.'],
                 ['label' => 'Dibuat Oleh', 'value' => $creatorName ?? '-'],
@@ -435,6 +444,122 @@
                     }
                 }
 
+                /* Akun posting jurnal */
+                .twf-posting-list {
+                    display: flex;
+                    flex-direction: column;
+                }
+
+                .twf-posting-head {
+                    display: none;
+                }
+
+                .twf-posting-row {
+                    display: grid;
+                    grid-template-columns: 1fr;
+                    gap: 0.4rem;
+                    padding: 0.85rem 0;
+                    border-bottom: 1px solid var(--gray-100);
+                }
+
+                .dark .twf-posting-row {
+                    border-bottom-color: rgba(255, 255, 255, 0.06);
+                }
+
+                .twf-posting-row:last-child {
+                    border-bottom: 0;
+                }
+
+                @media (min-width: 768px) {
+                    .twf-posting-head {
+                        display: grid;
+                        grid-template-columns: 5.5rem 1.2fr 1.4fr 9rem;
+                        gap: 1rem;
+                        padding-bottom: 0.5rem;
+                        border-bottom: 1px solid var(--gray-100);
+                        font-size: 0.68rem;
+                        font-weight: 600;
+                        letter-spacing: 0.06em;
+                        text-transform: uppercase;
+                        color: var(--gray-500);
+                    }
+
+                    .dark .twf-posting-head {
+                        border-bottom-color: rgba(255, 255, 255, 0.06);
+                    }
+
+                    .twf-posting-row {
+                        grid-template-columns: 5.5rem 1.2fr 1.4fr 9rem;
+                        align-items: center;
+                        gap: 1rem;
+                    }
+                }
+
+                .twf-posting-source {
+                    font-size: 0.85rem;
+                    font-weight: 600;
+                    color: var(--gray-950);
+                }
+
+                .dark .twf-posting-source {
+                    color: var(--gray-100);
+                }
+
+                .twf-posting-code {
+                    display: inline-block;
+                    margin-right: 0.4rem;
+                    padding: 0.05rem 0.4rem;
+                    border-radius: 0.35rem;
+                    background: var(--gray-100);
+                    font-size: 0.75rem;
+                    font-weight: 600;
+                    color: var(--gray-700);
+                }
+
+                .dark .twf-posting-code {
+                    background: rgba(255, 255, 255, 0.1);
+                    color: var(--gray-200);
+                }
+
+                .twf-posting-account {
+                    font-size: 0.85rem;
+                    color: var(--gray-600);
+                }
+
+                .dark .twf-posting-account {
+                    color: var(--gray-400);
+                }
+
+                .twf-posting-missing {
+                    font-size: 0.8rem;
+                    font-weight: 600;
+                    color: var(--danger-600);
+                }
+
+                .dark .twf-posting-missing {
+                    color: var(--danger-400);
+                }
+
+                .twf-posting-amount {
+                    font-size: 0.85rem;
+                    font-weight: 600;
+                    color: var(--gray-950);
+                }
+
+                .dark .twf-posting-amount {
+                    color: var(--gray-100);
+                }
+
+                @media (min-width: 768px) {
+                    .twf-posting-amount {
+                        text-align: right;
+                    }
+                }
+
+                .twf-posting-alert {
+                    margin-bottom: 1rem;
+                }
+
                 /* Alert & empty state */
                 .twf-alert {
                     padding: 1rem 1.25rem;
@@ -516,6 +641,64 @@
                             @endif
                         </div>
                     @endforeach
+                </div>
+            </x-filament::section>
+
+            {{-- A2. Akun untuk posting jurnal --}}
+            <x-filament::section
+                heading="Akun untuk Posting Jurnal"
+                description="Pemetaan akun COA yang akan dipakai saat jurnal penerimaan diposting."
+            >
+                @if (! $postingAccounts['is_complete'])
+                    <div class="twf-alert twf-posting-alert">
+                        <div class="twf-alert-title">Pemetaan akun belum lengkap:</div>
+                        <ul class="twf-alert-list">
+                            @foreach ($postingAccounts['missing'] as $message)
+                                <li>{{ $message }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                <div class="twf-posting-list">
+                    <div class="twf-posting-head">
+                        <span>Posisi</span>
+                        <span>Sumber</span>
+                        <span>Akun COA</span>
+                        <span>Nominal</span>
+                    </div>
+
+                    @foreach (array_merge([$postingAccounts['cash_bank']], $postingAccounts['fund_sources']) as $entry)
+                        <div class="twf-posting-row">
+                            <div>
+                                <x-filament::badge :color="$entry['role'] === 'Debit' ? 'success' : 'info'">
+                                    {{ $entry['role'] }}
+                                </x-filament::badge>
+                            </div>
+
+                            <div>
+                                <div class="twf-posting-source">{{ $entry['source'] }}</div>
+                                <div class="twf-info-hint">{{ $entry['source_name'] }}</div>
+                            </div>
+
+                            <div>
+                                @if ($entry['code'])
+                                    <span class="twf-posting-code">{{ $entry['code'] }}</span>
+                                    <span class="twf-posting-account">{{ $entry['name'] }}</span>
+                                @else
+                                    <span class="twf-posting-missing">Belum dipetakan</span>
+                                @endif
+                            </div>
+
+                            <div class="twf-posting-amount">
+                                Rp {{ number_format((float) $entry['amount'], 0, ',', '.') }}
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+
+                <div class="twf-ref-note">
+                    Jurnal penerimaan: debit akun kas/bank, kredit akun sumber dana. Posting otomatis belum aktif sampai modul jurnal tersedia.
                 </div>
             </x-filament::section>
 

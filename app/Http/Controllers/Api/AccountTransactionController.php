@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AccountTransaction;
+use App\Models\BankAccount;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 /**
@@ -18,61 +20,77 @@ class AccountTransactionController extends Controller
      * Ambil Daftar Mutasi Bank
      * 
      * Menampilkan data mutasi bank yang belum dicocokkan (is_matched = false) 
-     * dengan opsi filter berdasarkan kode bank dan rentang tanggal transaksi.
+     * dengan opsi filter berdasarkan kode bank, nomor rekening bank, jenis
+     * transaksi, dan rentang tanggal transaksi. Filter bank diambil dari relasi
+     * polimorfik ke master rekening bank (`bank_accounts`).
      * 
      * @queryParam is_matched string Status penyesuaian (true atau false). Example: false
-     * @queryParam bank_code string Kode bank (contoh: 0001, 0002). Example: 0002
-     * @queryParam account_number string Nomor rekening bank. Example: 1234567890
+     * @queryParam bank_code string Kode bank pada master rekening bank (bank_accounts.bank_code). Example: 0002
+     * @queryParam account_number string Nomor rekening bank pada master rekening (bank_accounts.account_number). Example: 1234567890
+     * @queryParam transaction_type string Kode jenis transaksi (transaction_types.type_code) atau ID jenis transaksi. Example: PHP
      * @queryParam start_date string Tanggal awal transaksi dengan format YYYY-MM-DD. Example: 2026-01-01
      * @queryParam end_date string Tanggal akhir transaksi dengan format YYYY-MM-DD. Example: 2026-01-02
      * 
      * @response 200 {
-     *   "status": true,
-     *   "message": "Data mutasi bank berhasil diambil.",
-     *   "filters": {
-     *       "is_matched": false,
-     *       "bank_code": null,
-     *       "start_date": "2026-08-01",
-     *       "end_date": "2026-08-02"
-     *   },
-     *   "total_records": 2,
-     *   "data": [
-     *       {
-     *       "id": 1,
-     *       "journal_id": null,
-     *       "bank_account_id": null,
-     *       "source_id": null,
-     *       "bank_code": "1",
-     *       "bank_name": "a",
-     *       "debit": "0.00",
-     *       "credit": "100.00",
-     *       "transaction_date": "2026-08-01",
-     *       "transaction_time": null,
-     *       "description": "test",
-     *       "reference": "trx-12345",
-     *       "is_matched": false,
-     *       "created_at": "2026-08-31",
-     *       "updated_at": "2026-08-31",
-     *       "deleted_at": null
-     *       },
-     *       {
-     *       "id": 2,
-     *       "journal_id": null,
-     *       "bank_account_id": null,
-     *       "source_id": null,
-     *       "bank_code": "2",
-     *       "bank_name": "b",
-     *       "debit": "100.00",
-     *       "credit": "0.00",
-     *       "transaction_date": "2026-08-02",
-     *       "transaction_time": null,
-     *       "description": "test1",
-     *       "reference": "trx-12346",
-     *       "is_matched": false,
-     *       "created_at": "2026-08-31",
-     *       "updated_at": "2026-08-31",
-     *       "deleted_at": null
-     *       }
+     *  "status": true,
+     *  "status": true,
+     *  "message": "Data mutasi bank berhasil diambil.",
+     *  "filters": {
+     *      "is_matched": null,
+     *      "bank_code": null,
+     *      "account_number": null,
+     *      "transaction_type": "PHP",
+     *      "start_date": null,
+     *      "end_date": null
+     *  },
+     *  "total_records": 50,
+     *  "data": [
+     *      {
+     *      "id": 68,
+     *      "accountable_type": "App\\Models\\BankAccount",
+     *      "accountable_id": 6,
+     *      "transaction_types": 1,
+     *      "debit": "100000.00",
+     *      "credit": "0.00",
+     *      "transaction_date": "2026-10-03",
+     *      "transaction_time": "12:30:00",
+     *      "description": "test 3",
+     *      "reference": "123",
+     *      "fee_amount": "0.00",
+     *      "is_matched": false,
+     *      "created_at": "2026-11-04",
+     *      "updated_at": "2026-11-04",
+     *      "deleted_at": null,
+     *      "bank_account_id": 6,
+     *      "bank_code": "BS-BCA-999",
+     *      "bank_name": "BCA Syariah",
+     *      "account_number": "480888999",
+     *      "transaction_type_code": "PHP",
+     *      "transaction_type_name": "PHP"
+     *      },
+     *      {
+     *      "id": 71,
+     *      "accountable_type": "App\\Models\\BankAccount",
+     *      "accountable_id": 18,
+     *      "transaction_types": 1,
+     *      "debit": "100000.00",
+     *      "credit": "0.00",
+     *      "transaction_date": "2026-10-06",
+     *      "transaction_time": null,
+     *      "description": "test 6",
+     *      "reference": "123",
+     *      "fee_amount": "0.00",
+     *      "is_matched": false,
+     *      "created_at": "2026-11-04",
+     *      "updated_at": "2026-11-04",
+     *      "deleted_at": null,
+     *      "bank_account_id": 18,
+     *      "bank_code": "BK-BRI-301",
+     *      "bank_name": "BRI ",
+     *      "account_number": "009701001602301",
+     *      "transaction_type_code": "PHP",
+     *      "transaction_type_name": "PHP"
+     *      }
      *   ]
      * }
      */
@@ -86,14 +104,42 @@ class AccountTransactionController extends Controller
             $query->where('is_matched', $isMatched);
         }
         
-        // Filter berdasarkan bank_code (jika dikirim oleh client)
+        // Filter berdasarkan bank_code pada rekening bank terkait (jika dikirim oleh client)
         if ($request->filled('bank_code')) {
-            $query->where('bank_code', $request->bank_code);
+            $bankCode = trim((string) $request->input('bank_code'));
+
+            $query->whereHasMorph(
+                'accountable',
+                [BankAccount::class],
+                fn (Builder $bankQuery): Builder => $bankQuery->select('id', 'bank_code', 'bank_name', 'account_number')->where('bank_code', $bankCode),
+            );
         }
 
-        // Filter berdasarkan account_number (jika dikirim oleh client)
+        // Filter berdasarkan account_number rekening bank terkait (jika dikirim oleh client).
+        // Kolom account_number berada di tabel bank_accounts, diakses lewat relasi
+        // polimorfik accountable, bukan kolom langsung pada account_transactions.
         if ($request->filled('account_number')) {
-            $query->where('account_number', $request->account_number);
+            $accountNumber = trim((string) $request->input('account_number'));
+
+            $query->whereHasMorph(
+                'accountable',
+                [BankAccount::class],
+                fn (Builder $bankQuery): Builder => $bankQuery->select('id', 'bank_code', 'bank_name', 'account_number')->where('account_number', $accountNumber),
+            );
+        }
+
+        // Filter berdasarkan jenis transaksi. Nilai dapat berupa kode
+        // (transaction_types.type_code) atau ID jenis transaksi.
+        if ($request->filled('transaction_type')) {
+            $transactionType = trim((string) $request->input('transaction_type'));
+
+            $query->whereHas('transactionType', function (Builder $typeQuery) use ($transactionType): void {
+                $typeQuery->where('type_code', $transactionType);
+
+                if (ctype_digit($transactionType)) {
+                    $typeQuery->orWhere('id', (int) $transactionType);
+                }
+            });
         }
 
         // Filter berdasarkan date range (transaction_date)
@@ -112,11 +158,34 @@ class AccountTransactionController extends Controller
         }
 
         // Sort berdasarkan tanggal transaksi (terbaru)
-        $mutations = $query->latest()->get()->map(function ($mutation) {
+        $mutations = $query->with(['accountable', 'transactionType'])->latest()->get()->map(function ($mutation) {
             $data = $mutation->toArray();
+
+            // Hapus seluruh data relasi accountablem dan transactionType agar tidak membingungkan client.
+            unset($data['accountable']);
+            unset($data['transaction_type']);
+
             $data['transaction_date'] = $mutation->transaction_date?->format('Y-m-d');
             $data['created_at'] = $mutation->created_at?->format('Y-m-d');
             $data['updated_at'] = $mutation->updated_at?->format('Y-m-d');
+
+            // Info rekening bank terkait agar client tahu mutasi ini milik rekening mana.
+            $accountable = $mutation->accountable;
+
+            if ($accountable instanceof BankAccount) {
+                $data['bank_account_id'] = $accountable->id;
+                $data['bank_code'] = $accountable->bank_code;
+                $data['bank_name'] = $accountable->bank_name;
+                $data['account_number'] = $accountable->account_number;
+            }
+
+            // Info jenis transaksi agar client tidak perlu memetakan ID sendiri.
+            $transactionType = $mutation->transactionType;
+
+            if ($transactionType) {
+                $data['transaction_type_code'] = $transactionType->type_code;
+                $data['transaction_type_name'] = $transactionType->type_name;
+            }
 
             return $data;
         });
@@ -135,6 +204,7 @@ class AccountTransactionController extends Controller
                     'is_matched'     => $isMatched ?? null,
                     'bank_code'      => $request->bank_code ?? null,
                     'account_number' => $request->account_number ?? null,
+                    'transaction_type' => $request->transaction_type ?? null,
                     'start_date'     => $request->start_date ?? null,
                     'end_date'       => $request->end_date ?? null,
                 ],

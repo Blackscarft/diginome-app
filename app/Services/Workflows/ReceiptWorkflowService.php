@@ -232,6 +232,77 @@ class ReceiptWorkflowService
     }
 
     /**
+     * Pemetaan akun COA yang akan dipakai saat jurnal penerimaan diposting.
+     *
+     * Sisi debit  : akun COA dari rekening kas/bank (accountable).
+     * Sisi kredit : akun COA dari sumber dana tiap rincian penerimaan.
+     *
+     * Method ini hanya membaca data (belum memposting apa pun) sehingga bisa
+     * dipakai halaman workflow maupun ReceiptJournalBuilder nanti.
+     *
+     * @return array{
+     *     cash_bank: array<string, mixed>,
+     *     fund_sources: array<int, array<string, mixed>>,
+     *     missing: array<int, string>,
+     *     is_complete: bool
+     * }
+     */
+    public function postingAccounts(Receipt $receipt): array
+    {
+        $receipt->loadMissing(['details.fundSource.account']);
+
+        $accountable = $receipt->accountable;
+        $accountable?->loadMissing('account');
+        $cashBankAccount = $accountable?->account;
+
+        $cashBank = [
+            'role' => 'Debit',
+            'source' => 'Akun Kas/Bank',
+            'source_name' => $receipt->accountableName(),
+            'code' => $cashBankAccount?->account_code,
+            'name' => $cashBankAccount?->account_name,
+            'amount' => (float) $receipt->gross_amount,
+        ];
+
+        $fundSources = $receipt->details
+            ->groupBy('fund_source_id')
+            ->map(function ($details): array {
+                $fundSource = $details->first()?->fundSource;
+                $account = $fundSource?->account;
+
+                return [
+                    'role' => 'Kredit',
+                    'source' => 'Akun Sumber Dana',
+                    'source_name' => $fundSource?->fund_source_name ?? '-',
+                    'code' => $account?->account_code,
+                    'name' => $account?->account_name,
+                    'amount' => (float) $details->sum('amount'),
+                ];
+            })
+            ->values()
+            ->all();
+
+        $missing = [];
+
+        if (blank($cashBank['code'])) {
+            $missing[] = 'Akun COA rekening kas/bank belum dipetakan. Atur pada master rekening bank/kas/fintech.';
+        }
+
+        foreach ($fundSources as $fund) {
+            if (blank($fund['code'])) {
+                $missing[] = 'Akun COA sumber dana "' . $fund['source_name'] . '" belum dipetakan. Atur pada master sumber dana.';
+            }
+        }
+
+        return [
+            'cash_bank' => $cashBank,
+            'fund_sources' => $fundSources,
+            'missing' => $missing,
+            'is_complete' => $missing === [],
+        ];
+    }
+
+    /**
      * Timeline workflow berdasarkan status aktual di database.
      *
      * @return array<int, array<string, mixed>>
@@ -257,7 +328,9 @@ class ReceiptWorkflowService
                 key: 'posting',
                 label: 'Posting Jurnal',
                 state: 'unavailable',
-                description: 'Modul posting jurnal belum tersedia (tidak ada tabel jurnal & mapping akun).',
+                description: $this->postingAccounts($receipt)['is_complete']
+                    ? 'Akun COA sudah dipetakan. Posting otomatis menunggu modul jurnal tersedia.'
+                    : 'Akun COA belum lengkap. Lengkapi pemetaan akun rekening kas/bank dan sumber dana sebelum posting.',
             ),
         ];
     }

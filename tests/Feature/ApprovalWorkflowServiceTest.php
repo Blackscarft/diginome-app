@@ -53,7 +53,10 @@ class ApprovalWorkflowServiceTest extends TestCase
         $second = $this->service->submitApproval($receipt->fresh(), $this->admin->id);
 
         $this->assertSame($first->id, $second->id);
-        $this->assertSame(1, ApprovalTransaction::query()->count());
+        $this->assertSame(1, ApprovalTransaction::query()
+            ->where('transactionable_type', $receipt->getMorphClass())
+            ->where('transactionable_id', $receipt->id)
+            ->count());
     }
 
     public function test_receipt_must_be_verified_before_approval(): void

@@ -74,4 +74,42 @@ class TransactionWorkflowPageTest extends TestCase
             ->assertOk()
             ->assertSee('Ajukan Persetujuan');
     }
+
+    public function test_page_shows_posting_accounts_section_with_mapped_accounts(): void
+    {
+        $receipt = $this->makeReceipt('transfer');
+        [$bankCoa, $fundCoa] = $this->attachPostingAccounts($receipt);
+
+        $url = TransactionWorkflow::getUrl([
+            'type' => 'receipt',
+            'record' => $receipt->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get($url)
+            ->assertOk()
+            ->assertSee('Akun untuk Posting Jurnal')
+            ->assertSee($bankCoa->account_code)
+            ->assertSee($fundCoa->account_code)
+            ->assertSee('Debit')
+            ->assertSee('Kredit')
+            ->assertDontSee('Belum dipetakan');
+    }
+
+    public function test_page_flags_unmapped_posting_accounts(): void
+    {
+        $receipt = $this->makeReceipt('transfer');
+
+        $url = TransactionWorkflow::getUrl([
+            'type' => 'receipt',
+            'record' => $receipt->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get($url)
+            ->assertOk()
+            ->assertSee('Akun untuk Posting Jurnal')
+            ->assertSee('Pemetaan akun belum lengkap')
+            ->assertSee('Belum dipetakan');
+    }
 }
