@@ -5,8 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AccountTransaction;
 use App\Models\BankAccount;
+use App\Models\Receipt;
+use App\Services\Workflows\ReceiptWorkflowService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 /**
  * @group Manajemen Transaksi Akun
@@ -379,6 +383,231 @@ class AccountTransactionController extends Controller
     }
 
     /**
+     * Proses Rekonsiliasi & Auto Workflow Receipt
+     *
+     * Membuat data penerimaan (Receipt + Receipt Detail) dari parameter yang
+     * dikirim, mencocokkannya dengan mutasi bank yang dipilih, lalu menjalankan
+     * workflow secara otomatis: pengajuan → rekonsiliasi (untuk transfer/fintech)
+     * → verifikasi → pengajuan persetujuan. Secara default berhenti pada status
+     * `pending_approval`; kirim `auto_approve = true` untuk langsung `approved`.
+     *
+     * Untuk transaksi tunai/barang (`cash`/`goods`), tahap rekonsiliasi bank
+     * dilewati sehingga `account_transaction_ids` tidak diperlukan.
+     *
+     * @bodyParam performed_by integer required ID pengguna pelaksana workflow. Example: 1
+     * @bodyParam account_transaction_ids integer[] Daftar ID mutasi bank yang dicocokkan. Wajib untuk transfer/fintech. Example: [68]
+     * @bodyParam receipt object required Data utama sesuai tabel receipts.
+     * @bodyParam receipt.transaction_date string required Tanggal transaksi (YYYY-MM-DD). Example: 2026-12-17
+     * @bodyParam receipt.branch_id integer required ID cabang. Example: 1
+     * @bodyParam receipt.receipt_number string required Nomor kwitansi unik. Example: KW-20261217-001
+     * @bodyParam receipt.settlement_number string required Nomor settlement unik. Example: ST-20261217-001
+     * @bodyParam receipt.payment_method string required Metode pembayaran: cash, transfer, fintech, atau goods. Example: transfer
+     * @bodyParam receipt.accountable_type string required Jenis akun penerimaan (bank/cash/fintech atau FQCN model). Example: bank
+     * @bodyParam receipt.accountable_id integer required ID akun penerimaan. Example: 6
+     * @bodyParam receipt.gross_amount number required Nominal bruto. Example: 100000
+     * @bodyParam receipt.external_receipt_id integer ID receipt pada sistem eksternal. Example: 9001
+     * @bodyParam receipt.external_branch_id integer ID cabang pada sistem eksternal. Example: 101
+     * @bodyParam receipt.external_accountable_id integer ID akun pada sistem eksternal. Example: 5001
+     * @bodyParam receipt_details object[] required Rincian penerimaan sesuai tabel receipt_details.
+     * @bodyParam receipt_details.*.donor_snapshot_name string required Nama donatur. Example: Donatur A
+     * @bodyParam receipt_details.*.amount number required Nominal rincian. Example: 100000
+     * @bodyParam receipt_details.*.fund_source_id integer required ID sumber dana. Example: 1
+     * @bodyParam receipt_details.*.external_receipt_detail_id integer ID detail pada sistem eksternal. Example: 7001
+     * @bodyParam receipt_details.*.external_donor_id integer ID donatur pada sistem eksternal. Example: 8001
+     * @bodyParam receipt_details.*.external_fund_source_id integer ID sumber dana pada sistem eksternal. Example: 6001
+     * @bodyParam reconciliation object Opsi data rekonsiliasi (reconciliation_number, period_start, period_end, reconciliation_date, notes).
+     * @bodyParam verification_note string Catatan verifikasi otomatis. Example: Verifikasi otomatis melalui API.
+     * @bodyParam approval_note string Catatan persetujuan otomatis (bila auto_approve true). Example: Disetujui otomatis melalui API.
+     * @bodyParam auto_approve boolean Langsung setujui transaksi setelah pengajuan approval. Example: false
+     *
+     * @response 200 {
+     *  "success": true,
+     *  "message": "Rekonsiliasi dan workflow berhasil diproses sampai tahap persetujuan.",
+     *  "data": {
+     *      "receipt": {
+     *          "id": 12,
+     *          "receipt_number": "KW-20261217-001",
+     *          "status": "pending_approval",
+     *          "gross_amount": "100000.00"
+     *      },
+     *      "workflow": {
+     *          "status": "pending_approval",
+     *          "status_label": "Menunggu Persetujuan"
+     *      }
+     *  }
+     * }
+     */
+    public function handleReconciliationMatchAndWorkflow(Request $request)
+    {
+        $payload = $this->normalizeReconciliationPayload($request);
+
+        $validated = Validator::make($payload, $this->reconciliationPayloadRules())
+            ->after(function ($validator) use ($payload): void {
+                $receipt = is_array($payload['receipt'] ?? null) ? $payload['receipt'] : [];
+                $accountableType = ReceiptWorkflowService::resolveAccountableType(
+                    isset($receipt['accountable_type']) ? (string) $receipt['accountable_type'] : null,
+                );
+
+                if ($accountableType === null) {
+                    if (! $validator->errors()->has('receipt.accountable_type')) {
+                        $validator->errors()->add(
+                            'receipt.accountable_type',
+                            'Jenis akun penerimaan tidak dikenali.',
+                        );
+                    }
+
+                    return;
+                }
+
+                $accountableId = $receipt['accountable_id'] ?? null;
+
+                if (
+                    is_numeric($accountableId)
+                    && ! $accountableType::query()->whereKey((int) $accountableId)->exists()
+                ) {
+                    $validator->errors()->add(
+                        'receipt.accountable_id',
+                        'Akun penerimaan tidak ditemukan.',
+                    );
+                }
+            })
+            ->validate();
+
+        $result = app(ReceiptWorkflowService::class)->reconcileAndAdvance(
+            receiptData: $validated['receipt'],
+            detailsData: $validated['receipt_details'],
+            mutationIds: array_map('intval', $validated['account_transaction_ids'] ?? []),
+            performedBy: (int) $validated['performed_by'],
+            options: [
+                'reconciliation' => $validated['reconciliation'] ?? [],
+                'verification_note' => $validated['verification_note'] ?? null,
+                'approval_note' => $validated['approval_note'] ?? null,
+                'auto_approve' => (bool) ($validated['auto_approve'] ?? false),
+            ],
+        );
+
+        /** @var Receipt $receipt */
+        $receipt = $result['receipt'];
+        $receiptData = $receipt->toArray();
+        $receiptData['transaction_date'] = $receipt->transaction_date?->format('Y-m-d');
+        $receiptData['created_at'] = $receipt->created_at?->format('Y-m-d H:i:s');
+        $receiptData['updated_at'] = $receipt->updated_at?->format('Y-m-d H:i:s');
+
+        return response()->json([
+            'success' => true,
+            'message' => $receipt->status === Receipt::STATUS_APPROVED
+                ? 'Rekonsiliasi dan workflow berhasil diproses sampai disetujui.'
+                : 'Rekonsiliasi dan workflow berhasil diproses sampai tahap persetujuan.',
+            'data' => [
+                'receipt' => $receiptData,
+                'receipt_details' => $receipt->details->toArray(),
+                'reconciliation' => $result['reconciliation'],
+                'reconciliation_matches' => $result['reconciliation_matches'],
+                'verification' => $result['verification'],
+                'approval' => $result['approval'],
+                'workflow' => [
+                    'status' => $receipt->status,
+                    'status_label' => Receipt::statusOptions()[$receipt->status] ?? $receipt->status,
+                    'timeline' => $result['timeline'],
+                    'history' => $result['history'],
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Normalisasi payload agar menerima format bertingkat (`receipt`) maupun
+     * field receipt yang dikirim langsung di root body.
+     *
+     * @return array<string, mixed>
+     */
+    protected function normalizeReconciliationPayload(Request $request): array
+    {
+        $payload = $request->all();
+
+        $receipt = is_array($payload['receipt'] ?? null) ? $payload['receipt'] : [];
+        $receiptFields = [
+            'transaction_date',
+            'branch_id',
+            'receipt_number',
+            'settlement_number',
+            'payment_method',
+            'accountable_type',
+            'accountable_id',
+            'gross_amount',
+            'status',
+            'external_receipt_id',
+            'external_branch_id',
+            'external_accountable_id',
+        ];
+
+        foreach ($receiptFields as $field) {
+            if (! array_key_exists($field, $receipt) && array_key_exists($field, $payload)) {
+                $receipt[$field] = $payload[$field];
+            }
+        }
+
+        $payload['receipt'] = $receipt;
+
+        if (! array_key_exists('receipt_details', $payload) && array_key_exists('details', $payload)) {
+            $payload['receipt_details'] = $payload['details'];
+        }
+
+        if (empty($payload['account_transaction_ids']) && ! empty($payload['account_transaction_id'])) {
+            $payload['account_transaction_ids'] = [$payload['account_transaction_id']];
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function reconciliationPayloadRules(): array
+    {
+        $accountableMap = ReceiptWorkflowService::accountableTypeMap();
+        $allowedAccountableTypes = array_values(array_unique(array_merge(
+            array_keys($accountableMap),
+            array_values($accountableMap),
+        )));
+
+        return [
+            'performed_by' => ['required', 'integer', 'exists:users,id'],
+            'account_transaction_ids' => ['nullable', 'array'],
+            'account_transaction_ids.*' => ['required', 'integer', 'distinct', 'exists:account_transactions,id'],
+            'receipt' => ['required', 'array'],
+            'receipt.transaction_date' => ['required', 'date_format:Y-m-d'],
+            'receipt.branch_id' => ['required', 'integer', 'exists:branches,id'],
+            'receipt.receipt_number' => ['required', 'string', 'max:255', 'unique:receipts,receipt_number'],
+            'receipt.settlement_number' => ['required', 'string', 'max:255', 'unique:receipts,settlement_number'],
+            'receipt.payment_method' => ['required', Rule::in(['cash', 'transfer', 'fintech', 'goods'])],
+            'receipt.accountable_type' => ['required', 'string', Rule::in($allowedAccountableTypes)],
+            'receipt.accountable_id' => ['required', 'integer', 'min:1'],
+            'receipt.gross_amount' => ['required', 'numeric', 'gt:0'],
+            'receipt.status' => ['nullable', Rule::in([Receipt::STATUS_DRAFT])],
+            'receipt.external_receipt_id' => ['nullable', 'integer'],
+            'receipt.external_branch_id' => ['nullable', 'integer'],
+            'receipt.external_accountable_id' => ['nullable', 'integer'],
+            'receipt_details' => ['required', 'array', 'min:1'],
+            'receipt_details.*.donor_snapshot_name' => ['required', 'string', 'max:255'],
+            'receipt_details.*.amount' => ['required', 'numeric', 'gt:0'],
+            'receipt_details.*.fund_source_id' => ['required', 'integer', 'exists:fund_sources,id'],
+            'receipt_details.*.external_receipt_detail_id' => ['nullable', 'integer'],
+            'receipt_details.*.external_donor_id' => ['nullable', 'integer'],
+            'receipt_details.*.external_fund_source_id' => ['nullable', 'integer'],
+            'reconciliation' => ['nullable', 'array'],
+            'reconciliation.reconciliation_number' => ['nullable', 'string', 'max:255', 'unique:reconciliations,reconciliation_number'],
+            'reconciliation.period_start' => ['nullable', 'date_format:Y-m-d'],
+            'reconciliation.period_end' => ['nullable', 'date_format:Y-m-d'],
+            'reconciliation.reconciliation_date' => ['nullable', 'date_format:Y-m-d'],
+            'reconciliation.notes' => ['nullable', 'string'],
+            'verification_note' => ['nullable', 'string'],
+            'approval_note' => ['nullable', 'string'],
+            'auto_approve' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
      * Hitung Mutasi Belum Dicocokkan
      * 
      * Mengembalikan jumlah total data mutasi bank yang belum dicocokkan (is_matched = false).
@@ -403,4 +632,5 @@ class AccountTransactionController extends Controller
             ]
         ]);
     }
+    
 }

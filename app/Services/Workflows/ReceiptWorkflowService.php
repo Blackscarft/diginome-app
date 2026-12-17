@@ -2,17 +2,23 @@
 
 namespace App\Services\Workflows;
 
+use App\Models\AccountTransaction;
 use App\Models\ApprovalTransaction;
+use App\Models\BankAccount;
+use App\Models\CashAccount;
+use App\Models\FintechAccount;
 use App\Models\Reconciliation;
 use App\Models\Receipt;
 use App\Models\User;
 use App\Models\VerificationTransaction;
+use App\Services\ReconciliationMatcher;
 use App\Services\Shared\ReconciliationService;
 use App\Services\Shared\TransactionApprovalService;
 use App\Services\Shared\TransactionVerificationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -28,7 +34,317 @@ class ReceiptWorkflowService
         private readonly TransactionVerificationService $verification,
         private readonly ReconciliationService $reconciliation,
         private readonly TransactionApprovalService $approval,
+        private readonly ReconciliationMatcher $matcher,
     ) {
+    }
+
+    /**
+     * Whitelist tipe akun polimorfik yang dapat dipakai pada Receipt.
+     *
+     * @return array<string, class-string<BankAccount|CashAccount|FintechAccount>>
+     */
+    public static function accountableTypeMap(): array
+    {
+        return [
+            'bank' => BankAccount::class,
+            'bank_account' => BankAccount::class,
+            'cash' => CashAccount::class,
+            'cash_account' => CashAccount::class,
+            'fintech' => FintechAccount::class,
+            'fintech_account' => FintechAccount::class,
+        ];
+    }
+
+    /**
+     * Ubah alias/FQCN tipe akun menjadi class model yang terdaftar di whitelist.
+     *
+     * @return class-string<BankAccount|CashAccount|FintechAccount>|null
+     */
+    public static function resolveAccountableType(?string $type): ?string
+    {
+        if (blank($type)) {
+            return null;
+        }
+
+        $map = self::accountableTypeMap();
+        $alias = strtolower(trim($type));
+
+        if (isset($map[$alias])) {
+            return $map[$alias];
+        }
+
+        return in_array($type, array_values($map), true) ? $type : null;
+    }
+
+    /* ---------------------------------------------------------------------
+     | Integrasi API: buat Receipt, cocokkan mutasi, jalankan workflow
+     | --------------------------------------------------------------------- */
+
+    /**
+     * Terima payload Receipt + rincian dari integrasi, cocokkan dengan mutasi
+     * bank, lalu jalankan workflow sampai tahap persetujuan.
+     *
+     * Secara default berhenti pada status `pending_approval` agar keputusan
+     * setuju/tolak tetap dilakukan oleh pemberi persetujuan. Kirim opsi
+     * `auto_approve = true` (dengan permission Approve:Receipt) bila transaksi
+     * ingin langsung ditandai `approved`.
+     *
+     * @param  array<string, mixed>  $receiptData
+     * @param  array<int, array<string, mixed>>  $detailsData
+     * @param  array<int, int>  $mutationIds
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    public function reconcileAndAdvance(
+        array $receiptData,
+        array $detailsData,
+        array $mutationIds,
+        int $performedBy,
+        array $options = [],
+    ): array {
+        $actor = User::query()->find($performedBy);
+
+        if (! $actor) {
+            throw new AuthorizationException('Pengguna yang melakukan aksi tidak ditemukan.');
+        }
+
+        if (! $actor->is_active) {
+            throw new AuthorizationException('Pengguna yang melakukan aksi tidak aktif.');
+        }
+
+        $accountableClass = self::resolveAccountableType((string) ($receiptData['accountable_type'] ?? ''));
+
+        if ($accountableClass === null) {
+            throw ValidationException::withMessages([
+                'receipt.accountable_type' => 'Jenis akun penerimaan tidak dikenali.',
+            ]);
+        }
+
+        $accountableId = (int) ($receiptData['accountable_id'] ?? 0);
+
+        if ($accountableId <= 0 || ! $accountableClass::query()->whereKey($accountableId)->exists()) {
+            throw ValidationException::withMessages([
+                'receipt.accountable_id' => 'Akun penerimaan tidak ditemukan.',
+            ]);
+        }
+
+        $grossAmount = round((float) ($receiptData['gross_amount'] ?? 0), 2);
+        $detailTotal = round(
+            collect($detailsData)->sum(fn (array $detail): float => (float) ($detail['amount'] ?? 0)),
+            2,
+        );
+
+        if ($grossAmount <= 0) {
+            throw ValidationException::withMessages([
+                'receipt.gross_amount' => 'Nominal bruto harus lebih besar dari nol.',
+            ]);
+        }
+
+        if (abs($grossAmount - $detailTotal) >= 0.01) {
+            throw ValidationException::withMessages([
+                'receipt_details' => sprintf(
+                    'Total rincian penerimaan (Rp %s) harus sama dengan nominal bruto (Rp %s).',
+                    number_format($detailTotal, 2, ',', '.'),
+                    number_format($grossAmount, 2, ',', '.'),
+                ),
+            ]);
+        }
+
+        $mutationIds = collect($mutationIds)
+            ->map(fn ($id): int => (int) $id)
+            ->filter(fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $isCashLike = in_array($receiptData['payment_method'] ?? null, ['cash', 'goods'], true);
+
+        if ($isCashLike && $mutationIds !== []) {
+            throw ValidationException::withMessages([
+                'account_transaction_ids' => 'Transaksi tunai/barang tidak memerlukan pencocokan mutasi bank.',
+            ]);
+        }
+
+        if (! $isCashLike && $mutationIds === []) {
+            throw ValidationException::withMessages([
+                'account_transaction_ids' => 'Mutasi bank wajib dipilih untuk transaksi transfer/fintech.',
+            ]);
+        }
+
+        $autoApprove = (bool) ($options['auto_approve'] ?? false);
+        $probe = new Receipt(['status' => Receipt::STATUS_DRAFT]);
+
+        if (! $actor->can('submit', $probe)) {
+            throw new AuthorizationException('Anda tidak berwenang mengajukan transaksi.');
+        }
+
+        if (! $actor->can('verify', $probe)) {
+            throw new AuthorizationException('Anda tidak berwenang memverifikasi transaksi.');
+        }
+
+        if ($autoApprove && ! $actor->can('approve', $probe)) {
+            throw new AuthorizationException('Anda tidak berwenang menyetujui transaksi.');
+        }
+
+        // Hook model (log workflow, matched_by) membutuhkan auth user aktif.
+        auth()->setUser($actor);
+
+        return DB::transaction(function () use (
+            $receiptData,
+            $detailsData,
+            $mutationIds,
+            $performedBy,
+            $options,
+            $accountableClass,
+            $accountableId,
+            $grossAmount,
+            $isCashLike,
+            $autoApprove,
+        ): array {
+            $lockedMutations = collect();
+
+            if (! $isCashLike) {
+                $lockedMutations = AccountTransaction::query()
+                    ->whereIn('id', $mutationIds)
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($lockedMutations->count() !== count($mutationIds)) {
+                    throw ValidationException::withMessages([
+                        'account_transaction_ids' => 'Sebagian mutasi bank tidak ditemukan.',
+                    ]);
+                }
+
+                $alreadyMatched = $lockedMutations->firstWhere('is_matched', true);
+
+                if ($alreadyMatched) {
+                    throw ValidationException::withMessages([
+                        'account_transaction_ids' => 'Mutasi bank #' . $alreadyMatched->id . ' sudah dicocokkan sebelumnya.',
+                    ]);
+                }
+            }
+
+            $receipt = Receipt::create([
+                'transaction_date' => $receiptData['transaction_date'],
+                'branch_id' => (int) $receiptData['branch_id'],
+                'receipt_number' => $receiptData['receipt_number'],
+                'settlement_number' => $receiptData['settlement_number'],
+                'payment_method' => $receiptData['payment_method'],
+                'accountable_type' => $accountableClass,
+                'accountable_id' => $accountableId,
+                'gross_amount' => $grossAmount,
+                'status' => Receipt::STATUS_DRAFT,
+                'external_receipt_id' => $receiptData['external_receipt_id'] ?? null,
+                'external_branch_id' => $receiptData['external_branch_id'] ?? null,
+                'external_accountable_id' => $receiptData['external_accountable_id'] ?? null,
+            ]);
+
+            foreach ($detailsData as $detail) {
+                $receipt->details()->create([
+                    'donor_snapshot_name' => $detail['donor_snapshot_name'],
+                    'amount' => round((float) $detail['amount'], 2),
+                    'fund_source_id' => (int) $detail['fund_source_id'],
+                    'external_receipt_detail_id' => $detail['external_receipt_detail_id'] ?? null,
+                    'external_donor_id' => $detail['external_donor_id'] ?? null,
+                    'external_fund_source_id' => $detail['external_fund_source_id'] ?? null,
+                ]);
+            }
+
+            $this->submit($receipt, $performedBy);
+
+            $reconciliation = null;
+            $matches = collect();
+
+            if (! $isCashLike) {
+                $reconciliationOptions = is_array($options['reconciliation'] ?? null)
+                    ? $options['reconciliation']
+                    : [];
+
+                $dates = collect([$receipt->transaction_date])
+                    ->merge($lockedMutations->pluck('transaction_date'))
+                    ->filter()
+                    ->map(fn ($date): string => Carbon::parse($date)->toDateString())
+                    ->sort()
+                    ->values();
+
+                $periodStart = $reconciliationOptions['period_start']
+                    ?? $dates->first()
+                    ?? now()->toDateString();
+                $periodEnd = $reconciliationOptions['period_end']
+                    ?? $dates->last()
+                    ?? $periodStart;
+
+                if (Carbon::parse($periodEnd)->lt(Carbon::parse($periodStart))) {
+                    throw ValidationException::withMessages([
+                        'reconciliation.period_end' => 'Tanggal akhir periode tidak boleh lebih awal dari tanggal awal periode.',
+                    ]);
+                }
+
+                $reconciliation = Reconciliation::create([
+                    'reconciliation_number' => $reconciliationOptions['reconciliation_number']
+                        ?? 'REC-' . now()->format('Ymd-His') . '-' . Str::upper(Str::random(6)),
+                    'period_start' => $periodStart,
+                    'period_end' => $periodEnd,
+                    'reconciliation_date' => $reconciliationOptions['reconciliation_date'] ?? now()->toDateString(),
+                    'total_transactions' => 0,
+                    'total_amount' => 0,
+                    'status' => 'completed',
+                    'notes' => $reconciliationOptions['notes'] ?? 'Pencocokan otomatis melalui API mutasi bank.',
+                ]);
+
+                $this->matcher->sync($reconciliation, [
+                    ReconciliationMatcher::MUTATIONS => $mutationIds,
+                    ReconciliationMatcher::TRANSACTIONS => ['receipt-' . $receipt->getKey()],
+                ]);
+
+                $this->matcher->markSelectionsAsMatched($reconciliation);
+
+                $receipt->refresh();
+                $reconciliation->refresh();
+                $matches = $reconciliation->matches()
+                    ->where('status', '!=', 'cancelled')
+                    ->with('accountTransaction')
+                    ->get();
+            }
+
+            $receipt->refresh();
+            $verification = $this->startVerification($receipt, $performedBy);
+
+            $this->acceptVerification(
+                $receipt,
+                $verification,
+                $grossAmount,
+                $options['verification_note'] ?? 'Verifikasi otomatis melalui API.',
+                $performedBy,
+            );
+
+            $receipt->refresh();
+            $approval = $this->submitApproval($receipt, $performedBy);
+
+            if ($autoApprove) {
+                $this->approve(
+                    $receipt,
+                    $approval,
+                    $grossAmount,
+                    $options['approval_note'] ?? 'Disetujui otomatis melalui API.',
+                    $performedBy,
+                );
+            }
+
+            $receipt->refresh()->load(['details', 'accountable', 'branch']);
+            $verification->refresh();
+            $approval->refresh();
+
+            return [
+                'receipt' => $receipt,
+                'reconciliation' => $reconciliation?->fresh(),
+                'reconciliation_matches' => $matches,
+                'verification' => $verification,
+                'approval' => $approval,
+                'timeline' => $this->timeline($receipt),
+                'history' => $this->history($receipt),
+            ];
+        });
     }
 
     /* ---------------------------------------------------------------------
