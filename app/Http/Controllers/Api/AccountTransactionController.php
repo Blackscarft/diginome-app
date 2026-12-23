@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AccountTransaction;
 use App\Models\BankAccount;
+use App\Models\ExternalAccountMapping;
+use App\Models\FundSource;
 use App\Models\Receipt;
 use App\Services\Workflows\ReceiptWorkflowService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * @group Manajemen Transaksi Akun
@@ -218,170 +221,6 @@ class AccountTransactionController extends Controller
         );
     }
 
-
-    /** 
-     * Ambil Detail Mutasi Bank
-     * 
-     * Mengambil detail data mutasi bank berdasarkan ID.
-     * 
-     * @urlParam id integer required ID dari mutasi bank. Example: 1
-     * 
-     * @response 200 {
-     *  "success": true,
-     *  "message": "Data mutasi bank berhasil diambil.",
-     *  "data": {
-     *      "id": 1,
-     *      "journal_id": null,
-     *      "bank_account_id": null,
-     *      "source_id": null,
-     *      "bank_code": "1",
-     *      "bank_name": "a",
-     *      "debit": "0.00",
-     *      "credit": "100.00",
-     *      "transaction_date": "2026-08-01",
-     *      "transaction_time": null,
-     *      "description": "test",
-     *      "reference": "trx-12345",
-     *      "is_matched": false,
-     *      "created_at": "2026-08-31",
-     *      "updated_at": "2026-08-31",
-     *      "deleted_at": null
-     *  }
-     * }
-     */
-    public function show(int $id)
-    {
-        $mutation = AccountTransaction::find($id);
-
-        if (!$mutation) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data mutasi bank tidak ditemukan.',
-            ], 404);
-        }
-
-        $data = $mutation->toArray();
-        $data['transaction_date'] = $mutation->transaction_date?->format('Y-m-d');
-        $data['created_at'] = $mutation->created_at?->format('Y-m-d');
-        $data['updated_at'] = $mutation->updated_at?->format('Y-m-d');
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Data mutasi bank berhasil diambil.',
-            'data'    => $data
-        ]);
-    }
-
-    /**
-     * Batch Update Mutasi Bank (is_matched = true)
-     * 
-     * Mengupdate status is_matched menjadi true untuk beberapa ID sekaligus.
-     * 
-     * @bodyParam ids array required Daftar ID yang akan diupdate. Example: [1, 2, 3, 4, 5]
-     * 
-     * @response 200 {
-     *  "success": true,
-     *  "message": "Proses batch update selesai.",
-     *  "data": {
-     *      "success_count": 3,
-     *      "failed_count": 2,
-     *      "failed_ids": [4, 5]
-     *  }
-     * }
-     */
-    public function batchUpdateStatus(Request $request)
-    {
-        $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'integer|exists:account_transactions,id',
-        ]);
-
-        $ids = $request->ids;
-        $successIds = [];
-        $failedIds = [];
-
-        foreach ($ids as $id) {
-            try {
-                $mutation = AccountTransaction::find($id);
-                if ($mutation) {
-                    $mutation->update(['is_matched' => true]);
-                    $successIds[] = $id;
-                } else {
-                    $failedIds[] = $id;
-                }
-            } catch (\Exception $e) {
-                $failedIds[] = $id;
-            }
-        }
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Proses batch update selesai.',
-            'data' => [
-                'success_count' => count($successIds),
-                'failed_count' => count($failedIds),
-                'failed_ids' => $failedIds
-            ]
-        ]);
-    }
-
-    /**
-     * Update Mutasi Bank
-     * 
-     * Mengupdate data mutasi bank berdasarkan ID.
-     * 
-     * @urlParam id integer required ID dari mutasi bank. Example: 1
-     * @bodyParam debit decimal Jumlah debit. Example: 0.00
-     * @bodyParam credit decimal Jumlah kredit. Example: 100.00
-     * @bodyParam transaction_date date Tanggal transaksi. Example: 2026-08-01
-     * @bodyParam transaction_time string Waktu transaksi. Example: 10:00:00
-     * @bodyParam description string Deskripsi transaksi. Example: Pembayaran layanan
-     * @bodyParam reference string Referensi transaksi. Example: trx-12345
-     * @bodyParam fee_amount decimal Biaya transaksi. Example: 0.00
-     * @bodyParam is_matched boolean Status penyesuaian. Example: true
-     * 
-     * @response 200 {
-     *  "success": true,
-     *  "message": "Data mutasi bank berhasil diperbarui.",
-     *  "data": {
-     *      "id": 1,
-     *      "description": "Pembayaran layanan",
-     *      "is_matched": true,
-     *      "updated_at": "2026-10-28"
-     *  }
-     * }
-     */
-    public function update(Request $request, int $id)
-    {
-        $mutation = AccountTransaction::find($id);
-
-        if (!$mutation) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data mutasi bank tidak ditemukan.',
-            ], 404);
-        }
-
-        $validated = $request->validate([
-            'debit'            => 'nullable|numeric|required_without:credit',
-            'credit'           => 'nullable|numeric|required_without:debit',
-            'transaction_date' => 'nullable|date_format:Y-m-d',
-            'transaction_time' => 'nullable|date_format:H:i:s',
-            'description'      => 'nullable|string|max:255',
-            'reference'        => 'nullable|string|max:255',
-            'fee_amount'       => 'nullable|numeric',
-            'is_matched'       => 'nullable|boolean',
-        ]);
-
-        $mutation->update($validated);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Data mutasi bank berhasil diperbarui.',
-            'data'    => $mutation
-        ]);
-    }
-
     /**
      * Proses Rekonsiliasi & Auto Workflow Receipt
      *
@@ -396,26 +235,24 @@ class AccountTransactionController extends Controller
      *
      * @bodyParam performed_by integer required ID pengguna pelaksana workflow. Example: 1
      * @bodyParam account_transaction_ids integer[] Daftar ID mutasi bank yang dicocokkan. Wajib untuk transfer/fintech. Example: [68]
-     * @bodyParam receipt object required Data utama sesuai tabel receipts.
-     * @bodyParam receipt.transaction_date string required Tanggal transaksi (YYYY-MM-DD). Example: 2026-12-17
+     * @bodyParam receipt object required Data utama sesuai tabel receipts. Example: {"transaction_date":"2026-12-23","branch_id":1,"receipt_number":"KW-20261223-001","settlement_number":"ST-20261223-001","payment_method":"transfer","provider":"digimone","gross_amount":100000,"external_receipt_id":9001,"external_branch_id":101,"external_accountable_id":5001}
+     * @bodyParam receipt.transaction_date string required Tanggal transaksi (YYYY-MM-DD). Example: 2026-12-23
      * @bodyParam receipt.branch_id integer required ID cabang. Example: 1
-     * @bodyParam receipt.receipt_number string required Nomor kwitansi unik. Example: KW-20261217-001
-     * @bodyParam receipt.settlement_number string required Nomor settlement unik. Example: ST-20261217-001
+     * @bodyParam receipt.receipt_number string required Nomor kwitansi unik. Example: KW-20261223-001
+     * @bodyParam receipt.settlement_number string required Nomor settlement unik. Example: ST-20261223-001
      * @bodyParam receipt.payment_method string required Metode pembayaran: cash, transfer, fintech, atau goods. Example: transfer
-     * @bodyParam receipt.accountable_type string required Jenis akun penerimaan (bank/cash/fintech atau FQCN model). Example: bank
-     * @bodyParam receipt.accountable_id integer required ID akun penerimaan. Example: 6
+     * @bodyParam receipt.provider string Opsional nama provider external untuk mempersempit pencarian mapping akun. Example: digimone
      * @bodyParam receipt.gross_amount number required Nominal bruto. Example: 100000
      * @bodyParam receipt.external_receipt_id integer ID receipt pada sistem eksternal. Example: 9001
      * @bodyParam receipt.external_branch_id integer ID cabang pada sistem eksternal. Example: 101
-     * @bodyParam receipt.external_accountable_id integer ID akun pada sistem eksternal. Example: 5001
-     * @bodyParam receipt_details object[] required Rincian penerimaan sesuai tabel receipt_details.
+     * @bodyParam receipt.external_accountable_id integer required ID akun pada sistem eksternal. Dipakai untuk mencari mapping di `external_account_mappings` guna menentukan `accountable_type` dan `accountable_id` Receipt; klien tidak perlu mengirim ID akun internal. Example: 5001
+     * @bodyParam receipt_details object[] required Rincian penerimaan sesuai tabel receipt_details. Example: [{"donor_snapshot_name":"Donatur A","amount":100000,"external_fund_source_id":6001,"external_receipt_detail_id":7001,"external_donor_id":8001}]
      * @bodyParam receipt_details.*.donor_snapshot_name string required Nama donatur. Example: Donatur A
      * @bodyParam receipt_details.*.amount number required Nominal rincian. Example: 100000
-     * @bodyParam receipt_details.*.fund_source_id integer required ID sumber dana. Example: 1
+     * @bodyParam receipt_details.*.external_fund_source_id integer required ID sumber dana pada sistem eksternal (dicocokkan dengan `fund_sources.external_source_id` untuk menentukan `fund_source_id` internal). Example: 6001
      * @bodyParam receipt_details.*.external_receipt_detail_id integer ID detail pada sistem eksternal. Example: 7001
      * @bodyParam receipt_details.*.external_donor_id integer ID donatur pada sistem eksternal. Example: 8001
-     * @bodyParam receipt_details.*.external_fund_source_id integer ID sumber dana pada sistem eksternal. Example: 6001
-     * @bodyParam reconciliation object Opsi data rekonsiliasi (reconciliation_number, period_start, period_end, reconciliation_date, notes).
+     * @bodyParam reconciliation object Opsi data rekonsiliasi (reconciliation_number, period_start, period_end, reconciliation_date, notes). Example: {"reconciliation_number":"REC-20261223-001","period_start":"2026-12-23","period_end":"2026-12-23","reconciliation_date":"2026-12-23","notes":"Pencocokan otomatis melalui API."}
      * @bodyParam verification_note string Catatan verifikasi otomatis. Example: Verifikasi otomatis melalui API.
      * @bodyParam approval_note string Catatan persetujuan otomatis (bila auto_approve true). Example: Disetujui otomatis melalui API.
      * @bodyParam auto_approve boolean Langsung setujui transaksi setelah pengajuan approval. Example: false
@@ -441,41 +278,28 @@ class AccountTransactionController extends Controller
     {
         $payload = $this->normalizeReconciliationPayload($request);
 
-        $validated = Validator::make($payload, $this->reconciliationPayloadRules())
-            ->after(function ($validator) use ($payload): void {
-                $receipt = is_array($payload['receipt'] ?? null) ? $payload['receipt'] : [];
-                $accountableType = ReceiptWorkflowService::resolveAccountableType(
-                    isset($receipt['accountable_type']) ? (string) $receipt['accountable_type'] : null,
-                );
+        $validated = Validator::make($payload, $this->reconciliationPayloadRules())->validate();
 
-                if ($accountableType === null) {
-                    if (! $validator->errors()->has('receipt.accountable_type')) {
-                        $validator->errors()->add(
-                            'receipt.accountable_type',
-                            'Jenis akun penerimaan tidak dikenali.',
-                        );
-                    }
+        $receiptData = $validated['receipt'];
+        $resolvedAccountable = $this->resolveExternalAccountable($receiptData);
 
-                    return;
-                }
+        $receiptData['accountable_type'] = $resolvedAccountable['accountable_type'];
+        $receiptData['accountable_id'] = $resolvedAccountable['accountable_id'];
 
-                $accountableId = $receipt['accountable_id'] ?? null;
+        $detailsData = [];
 
-                if (
-                    is_numeric($accountableId)
-                    && ! $accountableType::query()->whereKey((int) $accountableId)->exists()
-                ) {
-                    $validator->errors()->add(
-                        'receipt.accountable_id',
-                        'Akun penerimaan tidak ditemukan.',
-                    );
-                }
-            })
-            ->validate();
+        foreach ($validated['receipt_details'] as $index => $detail) {
+            $externalFundSourceId = (int) $detail['external_fund_source_id'];
+            $fundSource = $this->resolveExternalFundSource($externalFundSourceId, $index);
+
+            $detail['fund_source_id'] = (int) $fundSource->getKey();
+            $detail['external_fund_source_id'] = $externalFundSourceId;
+            $detailsData[] = $detail;
+        }
 
         $result = app(ReceiptWorkflowService::class)->reconcileAndAdvance(
-            receiptData: $validated['receipt'],
-            detailsData: $validated['receipt_details'],
+            receiptData: $receiptData,
+            detailsData: $detailsData,
             mutationIds: array_map('intval', $validated['account_transaction_ids'] ?? []),
             performedBy: (int) $validated['performed_by'],
             options: [
@@ -532,8 +356,7 @@ class AccountTransactionController extends Controller
             'receipt_number',
             'settlement_number',
             'payment_method',
-            'accountable_type',
-            'accountable_id',
+            'provider',
             'gross_amount',
             'status',
             'external_receipt_id',
@@ -553,6 +376,26 @@ class AccountTransactionController extends Controller
             $payload['receipt_details'] = $payload['details'];
         }
 
+        // Klien external mengirim ID sumber dana miliknya sendiri. Bila dikirim
+        // lewat `fund_source_id`, perlakukan sebagai ID external agar tetap
+        // dicocokkan dengan `fund_sources.external_source_id`.
+        if (is_array($payload['receipt_details'] ?? null)) {
+            foreach ($payload['receipt_details'] as $index => $detail) {
+                if (! is_array($detail)) {
+                    continue;
+                }
+
+                if (
+                    ! array_key_exists('external_fund_source_id', $detail)
+                    && array_key_exists('fund_source_id', $detail)
+                ) {
+                    $payload['receipt_details'][$index]['external_fund_source_id'] = $detail['fund_source_id'];
+                }
+
+                unset($payload['receipt_details'][$index]['fund_source_id']);
+            }
+        }
+
         if (empty($payload['account_transaction_ids']) && ! empty($payload['account_transaction_id'])) {
             $payload['account_transaction_ids'] = [$payload['account_transaction_id']];
         }
@@ -565,12 +408,6 @@ class AccountTransactionController extends Controller
      */
     protected function reconciliationPayloadRules(): array
     {
-        $accountableMap = ReceiptWorkflowService::accountableTypeMap();
-        $allowedAccountableTypes = array_values(array_unique(array_merge(
-            array_keys($accountableMap),
-            array_values($accountableMap),
-        )));
-
         return [
             'performed_by' => ['required', 'integer', 'exists:users,id'],
             'account_transaction_ids' => ['nullable', 'array'],
@@ -581,20 +418,18 @@ class AccountTransactionController extends Controller
             'receipt.receipt_number' => ['required', 'string', 'max:255', 'unique:receipts,receipt_number'],
             'receipt.settlement_number' => ['required', 'string', 'max:255', 'unique:receipts,settlement_number'],
             'receipt.payment_method' => ['required', Rule::in(['cash', 'transfer', 'fintech', 'goods'])],
-            'receipt.accountable_type' => ['required', 'string', Rule::in($allowedAccountableTypes)],
-            'receipt.accountable_id' => ['required', 'integer', 'min:1'],
+            'receipt.provider' => ['nullable', 'string', 'max:255'],
             'receipt.gross_amount' => ['required', 'numeric', 'gt:0'],
             'receipt.status' => ['nullable', Rule::in([Receipt::STATUS_DRAFT])],
             'receipt.external_receipt_id' => ['nullable', 'integer'],
             'receipt.external_branch_id' => ['nullable', 'integer'],
-            'receipt.external_accountable_id' => ['nullable', 'integer'],
+            'receipt.external_accountable_id' => ['required', 'integer', 'min:0'],
             'receipt_details' => ['required', 'array', 'min:1'],
             'receipt_details.*.donor_snapshot_name' => ['required', 'string', 'max:255'],
             'receipt_details.*.amount' => ['required', 'numeric', 'gt:0'],
-            'receipt_details.*.fund_source_id' => ['required', 'integer', 'exists:fund_sources,id'],
+            'receipt_details.*.external_fund_source_id' => ['required', 'integer', 'min:0'],
             'receipt_details.*.external_receipt_detail_id' => ['nullable', 'integer'],
             'receipt_details.*.external_donor_id' => ['nullable', 'integer'],
-            'receipt_details.*.external_fund_source_id' => ['nullable', 'integer'],
             'reconciliation' => ['nullable', 'array'],
             'reconciliation.reconciliation_number' => ['nullable', 'string', 'max:255', 'unique:reconciliations,reconciliation_number'],
             'reconciliation.period_start' => ['nullable', 'date_format:Y-m-d'],
@@ -605,6 +440,103 @@ class AccountTransactionController extends Controller
             'approval_note' => ['nullable', 'string'],
             'auto_approve' => ['nullable', 'boolean'],
         ];
+    }
+
+    /**
+     * Resolve akun internal Receipt berdasarkan mapping akun external.
+     *
+     * @param  array<string, mixed>  $receiptData
+     * @return array{accountable_type: string, accountable_id: int}
+     */
+    protected function resolveExternalAccountable(array $receiptData): array
+    {
+        $externalAccountId = (int) ($receiptData['external_accountable_id'] ?? 0);
+        $provider = trim((string) ($receiptData['provider'] ?? ''));
+
+        $query = ExternalAccountMapping::query()
+            ->where('external_account_id', $externalAccountId)
+            ->where('is_active', true);
+
+        if ($provider !== '') {
+            $query->where('provider', $provider);
+        }
+
+        $mappings = $query->get();
+
+        if ($mappings->isEmpty()) {
+            throw ValidationException::withMessages([
+                'receipt.external_accountable_id' => $provider !== ''
+                    ? "Mapping akun external untuk provider '{$provider}' dengan ID akun external {$externalAccountId} tidak ditemukan atau tidak aktif."
+                    : "Mapping akun external dengan ID akun external {$externalAccountId} tidak ditemukan atau tidak aktif.",
+            ]);
+        }
+
+        if ($mappings->count() > 1) {
+            throw ValidationException::withMessages([
+                'receipt.external_accountable_id' => 'Terdapat lebih dari satu mapping aktif untuk ID akun external tersebut. Sertakan provider agar mapping akun dapat ditentukan.',
+            ]);
+        }
+
+        /** @var ExternalAccountMapping $mapping */
+        $mapping = $mappings->first();
+        $accountableClass = ReceiptWorkflowService::resolveAccountableType($mapping->accountable_type);
+
+        if ($accountableClass === null) {
+            throw ValidationException::withMessages([
+                'receipt.external_accountable_id' => 'Jenis akun internal pada mapping akun external tidak dikenali.',
+            ]);
+        }
+
+        $accountableId = (int) $mapping->accountable_id;
+
+        if ($accountableId <= 0 || ! $accountableClass::query()->whereKey($accountableId)->exists()) {
+            throw ValidationException::withMessages([
+                'receipt.external_accountable_id' => 'Akun internal pada mapping akun external tidak ditemukan.',
+            ]);
+        }
+
+        return [
+            'accountable_type' => $accountableClass,
+            'accountable_id' => $accountableId,
+        ];
+    }
+
+    /**
+     * Resolve sumber dana internal berdasarkan ID sumber dana milik sistem external.
+     */
+    protected function resolveExternalFundSource(int $externalFundSourceId, int $index): FundSource
+    {
+        $errorKey = "receipt_details.{$index}.external_fund_source_id";
+
+        $fundSources = FundSource::query()
+            ->where('external_source_id', $externalFundSourceId)
+            ->get();
+
+        if ($fundSources->isEmpty()) {
+            throw ValidationException::withMessages([
+                $errorKey => "Sumber dana external dengan ID {$externalFundSourceId} tidak ditemukan pada master sumber dana.",
+            ]);
+        }
+
+        if ($fundSources->count() > 1) {
+            $activeFundSources = $fundSources->where('is_active', true);
+
+            if ($activeFundSources->count() !== 1) {
+                throw ValidationException::withMessages([
+                    $errorKey => "Terdapat lebih dari satu sumber dana dengan ID external {$externalFundSourceId}. Pastikan data master sumber dana tidak ambigu.",
+                ]);
+            }
+
+            /** @var FundSource $fundSource */
+            $fundSource = $activeFundSources->first();
+
+            return $fundSource;
+        }
+
+        /** @var FundSource $fundSource */
+        $fundSource = $fundSources->first();
+
+        return $fundSource;
     }
 
     /**

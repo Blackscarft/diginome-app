@@ -7,6 +7,7 @@ use App\Models\AccountTransaction;
 use App\Models\ApprovalTransaction;
 use App\Models\BankAccount;
 use App\Models\CashAccount;
+use App\Models\ExternalAccountMapping;
 use App\Models\Receipt;
 use App\Models\ReconciliationMatch;
 use App\Models\TransactionType;
@@ -60,6 +61,26 @@ class AccountTransactionReconciliationWorkflowTest extends TestCase
             'type_code' => 'TT-' . $suffix,
             'type_name' => 'Tipe Uji ' . $suffix,
             'category' => 'income',
+            'is_active' => true,
+        ]);
+
+        $this->fundSource->update([
+            'external_source_id' => 6001,
+        ]);
+
+        ExternalAccountMapping::create([
+            'provider' => 'digimone',
+            'accountable_type' => BankAccount::class,
+            'accountable_id' => $this->bankAccount->id,
+            'external_account_id' => 5001,
+            'is_active' => true,
+        ]);
+
+        ExternalAccountMapping::create([
+            'provider' => 'digimone',
+            'accountable_type' => CashAccount::class,
+            'accountable_id' => $this->cashAccount->id,
+            'external_account_id' => 5002,
             'is_active' => true,
         ]);
     }
@@ -196,8 +217,7 @@ class AccountTransactionReconciliationWorkflowTest extends TestCase
         $payload = $this->payload([
             'receipt' => [
                 'payment_method' => 'cash',
-                'accountable_type' => 'cash',
-                'accountable_id' => $this->cashAccount->id,
+                'external_accountable_id' => 5002,
             ],
         ]);
 
@@ -339,11 +359,141 @@ class AccountTransactionReconciliationWorkflowTest extends TestCase
                 'receipt.receipt_number',
                 'receipt.settlement_number',
                 'receipt.payment_method',
-                'receipt.accountable_type',
-                'receipt.accountable_id',
+                'receipt.external_accountable_id',
                 'receipt.gross_amount',
                 'receipt_details',
             ]);
+    }
+
+    public function test_api_requires_receipt_details(): void
+    {
+        $mutation = $this->makeMutation(100000);
+        $payload = $this->payload([
+            'account_transaction_ids' => [$mutation->id],
+        ]);
+
+        unset($payload['receipt_details']);
+
+        $response = $this->postApi($payload);
+
+        $response
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['receipt_details']);
+
+        $this->assertFalse($mutation->fresh()->is_matched);
+    }
+
+    public function test_api_rejects_unknown_external_account_mapping(): void
+    {
+        $mutation = $this->makeMutation(100000);
+        $payload = $this->payload([
+            'account_transaction_ids' => [$mutation->id],
+            'receipt' => [
+                'external_accountable_id' => 999999,
+            ],
+        ]);
+
+        $response = $this->postApi($payload);
+
+        $response
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['receipt.external_accountable_id']);
+
+        $this->assertDatabaseMissing('receipts', [
+            'receipt_number' => $payload['receipt']['receipt_number'],
+        ]);
+        $this->assertFalse($mutation->fresh()->is_matched);
+    }
+
+    public function test_api_rejects_inactive_external_account_mapping(): void
+    {
+        ExternalAccountMapping::query()
+            ->where('external_account_id', 5001)
+            ->update(['is_active' => false]);
+
+        $mutation = $this->makeMutation(100000);
+        $payload = $this->payload([
+            'account_transaction_ids' => [$mutation->id],
+        ]);
+
+        $response = $this->postApi($payload);
+
+        $response
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['receipt.external_accountable_id']);
+
+        $this->assertFalse($mutation->fresh()->is_matched);
+    }
+
+    public function test_api_requires_provider_when_external_account_mapping_is_ambiguous(): void
+    {
+        ExternalAccountMapping::create([
+            'provider' => 'provider-lain',
+            'accountable_type' => CashAccount::class,
+            'accountable_id' => $this->cashAccount->id,
+            'external_account_id' => 5001,
+            'is_active' => true,
+        ]);
+
+        $mutation = $this->makeMutation(100000);
+        $payload = $this->payload([
+            'account_transaction_ids' => [$mutation->id],
+        ]);
+        unset($payload['receipt']['provider']);
+
+        $this->postApi($payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['receipt.external_accountable_id']);
+
+        $this->postApi($this->payload([
+            'account_transaction_ids' => [$mutation->id],
+        ]))->assertOk();
+    }
+
+    public function test_api_rejects_unknown_external_fund_source(): void
+    {
+        $mutation = $this->makeMutation(100000);
+        $payload = $this->payload([
+            'account_transaction_ids' => [$mutation->id],
+            'receipt_details' => [
+                [
+                    'external_fund_source_id' => 999999,
+                ],
+            ],
+        ]);
+
+        $response = $this->postApi($payload);
+
+        $response
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['receipt_details.0.external_fund_source_id']);
+
+        $this->assertDatabaseMissing('receipts', [
+            'receipt_number' => $payload['receipt']['receipt_number'],
+        ]);
+        $this->assertFalse($mutation->fresh()->is_matched);
+    }
+
+    public function test_api_matches_fund_source_id_input_as_external_fund_source_id(): void
+    {
+        $mutation = $this->makeMutation(100000);
+        $payload = $this->payload([
+            'account_transaction_ids' => [$mutation->id],
+        ]);
+        $payload['receipt_details'] = [
+            [
+                'donor_snapshot_name' => 'Donatur Uji',
+                'amount' => 100000,
+                'fund_source_id' => 6001,
+            ],
+        ];
+
+        $response = $this->postApi($payload);
+
+        $response
+            ->assertOk()
+            ->assertJsonPath('data.receipt_details.0.fund_source_id', $this->fundSource->id)
+            ->assertJsonPath('data.receipt_details.0.external_fund_source_id', 6001);
     }
 
     private function makeAccount(string $label, string $suffix): Account
@@ -391,8 +541,7 @@ class AccountTransactionReconciliationWorkflowTest extends TestCase
                 'receipt_number' => 'KW-T-' . $suffix,
                 'settlement_number' => 'ST-T-' . $suffix,
                 'payment_method' => 'transfer',
-                'accountable_type' => 'bank',
-                'accountable_id' => $this->bankAccount->id,
+                'provider' => 'digimone',
                 'gross_amount' => 100000,
                 'external_receipt_id' => 9001,
                 'external_branch_id' => 101,
@@ -402,7 +551,6 @@ class AccountTransactionReconciliationWorkflowTest extends TestCase
                 [
                     'donor_snapshot_name' => 'Donatur Uji',
                     'amount' => 100000,
-                    'fund_source_id' => $this->fundSource->id,
                     'external_receipt_detail_id' => 7001,
                     'external_donor_id' => 8001,
                     'external_fund_source_id' => 6001,

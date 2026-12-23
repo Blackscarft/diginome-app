@@ -80,15 +80,6 @@
                                                                                 <li class="tocify-item level-2" data-unique="manajemen-transaksi-akun-POSTapi-account-transactions-reconciliation-match">
                                 <a href="#manajemen-transaksi-akun-POSTapi-account-transactions-reconciliation-match">Proses Rekonsiliasi & Auto Workflow Receipt</a>
                             </li>
-                                                                                <li class="tocify-item level-2" data-unique="manajemen-transaksi-akun-GETapi-account-transactions--id-">
-                                <a href="#manajemen-transaksi-akun-GETapi-account-transactions--id-">Ambil Detail Mutasi Bank</a>
-                            </li>
-                                                                                <li class="tocify-item level-2" data-unique="manajemen-transaksi-akun-PATCHapi-account-transactions--id-">
-                                <a href="#manajemen-transaksi-akun-PATCHapi-account-transactions--id-">Update Mutasi Bank</a>
-                            </li>
-                                                                                <li class="tocify-item level-2" data-unique="manajemen-transaksi-akun-PATCHapi-account-transactions-batch-update">
-                                <a href="#manajemen-transaksi-akun-PATCHapi-account-transactions-batch-update">Batch Update Mutasi Bank (is_matched = true)</a>
-                            </li>
                                                                         </ul>
                             </ul>
             </div>
@@ -100,7 +91,7 @@
     </ul>
 
     <ul class="toc-footer" id="last-updated">
-        <li>Last updated: December 17, 2026</li>
+        <li>Last updated: December 23, 2026</li>
     </ul>
 </div>
 
@@ -540,22 +531,33 @@ dilewati sehingga <code>account_transaction_ids</code> tidak diperlukan.</p>
         68
     ],
     \"receipt\": {
-        \"transaction_date\": \"2026-12-17\",
+        \"transaction_date\": \"2026-12-23\",
         \"branch_id\": 1,
-        \"receipt_number\": \"KW-20261217-001\",
-        \"settlement_number\": \"ST-20261217-001\",
+        \"receipt_number\": \"KW-20261223-001\",
+        \"settlement_number\": \"ST-20261223-001\",
         \"payment_method\": \"transfer\",
-        \"accountable_type\": \"bank\",
-        \"accountable_id\": 6,
+        \"provider\": \"digimone\",
         \"gross_amount\": 100000,
         \"external_receipt_id\": 9001,
         \"external_branch_id\": 101,
         \"external_accountable_id\": 5001
     },
     \"receipt_details\": [
-        []
+        {
+            \"donor_snapshot_name\": \"Donatur A\",
+            \"amount\": 100000,
+            \"external_fund_source_id\": 6001,
+            \"external_receipt_detail_id\": 7001,
+            \"external_donor_id\": 8001
+        }
     ],
-    \"reconciliation\": [],
+    \"reconciliation\": {
+        \"reconciliation_number\": \"REC-20261223-001\",
+        \"period_start\": \"2026-12-23\",
+        \"period_end\": \"2026-12-23\",
+        \"reconciliation_date\": \"2026-12-23\",
+        \"notes\": \"Pencocokan otomatis melalui API.\"
+    },
     \"verification_note\": \"Verifikasi otomatis melalui API.\",
     \"approval_note\": \"Disetujui otomatis melalui API.\",
     \"auto_approve\": false
@@ -579,22 +581,33 @@ let body = {
         68
     ],
     "receipt": {
-        "transaction_date": "2026-12-17",
+        "transaction_date": "2026-12-23",
         "branch_id": 1,
-        "receipt_number": "KW-20261217-001",
-        "settlement_number": "ST-20261217-001",
+        "receipt_number": "KW-20261223-001",
+        "settlement_number": "ST-20261223-001",
         "payment_method": "transfer",
-        "accountable_type": "bank",
-        "accountable_id": 6,
+        "provider": "digimone",
         "gross_amount": 100000,
         "external_receipt_id": 9001,
         "external_branch_id": 101,
         "external_accountable_id": 5001
     },
     "receipt_details": [
-        []
+        {
+            "donor_snapshot_name": "Donatur A",
+            "amount": 100000,
+            "external_fund_source_id": 6001,
+            "external_receipt_detail_id": 7001,
+            "external_donor_id": 8001
+        }
     ],
-    "reconciliation": [],
+    "reconciliation": {
+        "reconciliation_number": "REC-20261223-001",
+        "period_start": "2026-12-23",
+        "period_end": "2026-12-23",
+        "reconciliation_date": "2026-12-23",
+        "notes": "Pencocokan otomatis melalui API."
+    },
     "verification_note": "Verifikasi otomatis melalui API.",
     "approval_note": "Disetujui otomatis melalui API.",
     "auto_approve": false
@@ -747,10 +760,10 @@ You can check the Dev Tools console for debugging information.</code></pre>
  &nbsp;
                 <input type="text" style="display: none"
                               name="receipt.transaction_date"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
-               value="2026-12-17"
+               value="2026-12-23"
                data-component="body">
     <br>
-<p>Tanggal transaksi (YYYY-MM-DD). Example: <code>2026-12-17</code></p>
+<p>Tanggal transaksi (YYYY-MM-DD). Example: <code>2026-12-23</code></p>
                     </div>
                                                                 <div style="margin-left: 14px; clear: unset;">
                         <b style="line-height: 2;"><code>branch_id</code></b>&nbsp;&nbsp;
@@ -771,10 +784,10 @@ You can check the Dev Tools console for debugging information.</code></pre>
  &nbsp;
                 <input type="text" style="display: none"
                               name="receipt.receipt_number"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
-               value="KW-20261217-001"
+               value="KW-20261223-001"
                data-component="body">
     <br>
-<p>Nomor kwitansi unik. Example: <code>KW-20261217-001</code></p>
+<p>Nomor kwitansi unik. Example: <code>KW-20261223-001</code></p>
                     </div>
                                                                 <div style="margin-left: 14px; clear: unset;">
                         <b style="line-height: 2;"><code>settlement_number</code></b>&nbsp;&nbsp;
@@ -783,10 +796,10 @@ You can check the Dev Tools console for debugging information.</code></pre>
  &nbsp;
                 <input type="text" style="display: none"
                               name="receipt.settlement_number"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
-               value="ST-20261217-001"
+               value="ST-20261223-001"
                data-component="body">
     <br>
-<p>Nomor settlement unik. Example: <code>ST-20261217-001</code></p>
+<p>Nomor settlement unik. Example: <code>ST-20261223-001</code></p>
                     </div>
                                                                 <div style="margin-left: 14px; clear: unset;">
                         <b style="line-height: 2;"><code>payment_method</code></b>&nbsp;&nbsp;
@@ -801,28 +814,16 @@ You can check the Dev Tools console for debugging information.</code></pre>
 <p>Metode pembayaran: cash, transfer, fintech, atau goods. Example: <code>transfer</code></p>
                     </div>
                                                                 <div style="margin-left: 14px; clear: unset;">
-                        <b style="line-height: 2;"><code>accountable_type</code></b>&nbsp;&nbsp;
+                        <b style="line-height: 2;"><code>provider</code></b>&nbsp;&nbsp;
 <small>string</small>&nbsp;
- &nbsp;
+<i>optional</i> &nbsp;
  &nbsp;
                 <input type="text" style="display: none"
-                              name="receipt.accountable_type"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
-               value="bank"
+                              name="receipt.provider"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
+               value="digimone"
                data-component="body">
     <br>
-<p>Jenis akun penerimaan (bank/cash/fintech atau FQCN model). Example: <code>bank</code></p>
-                    </div>
-                                                                <div style="margin-left: 14px; clear: unset;">
-                        <b style="line-height: 2;"><code>accountable_id</code></b>&nbsp;&nbsp;
-<small>integer</small>&nbsp;
- &nbsp;
- &nbsp;
-                <input type="number" style="display: none"
-               step="any"               name="receipt.accountable_id"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
-               value="6"
-               data-component="body">
-    <br>
-<p>ID akun penerimaan. Example: <code>6</code></p>
+<p>Opsional nama provider external untuk mempersempit pencarian mapping akun. Example: <code>digimone</code></p>
                     </div>
                                                                 <div style="margin-left: 14px; clear: unset;">
                         <b style="line-height: 2;"><code>gross_amount</code></b>&nbsp;&nbsp;
@@ -863,14 +864,14 @@ You can check the Dev Tools console for debugging information.</code></pre>
                                                                 <div style="margin-left: 14px; clear: unset;">
                         <b style="line-height: 2;"><code>external_accountable_id</code></b>&nbsp;&nbsp;
 <small>integer</small>&nbsp;
-<i>optional</i> &nbsp;
+ &nbsp;
  &nbsp;
                 <input type="number" style="display: none"
                step="any"               name="receipt.external_accountable_id"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
                value="5001"
                data-component="body">
     <br>
-<p>ID akun pada sistem eksternal. Example: <code>5001</code></p>
+<p>ID akun pada sistem eksternal. Dipakai untuk mencari mapping di <code>external_account_mappings</code> guna menentukan <code>accountable_type</code> dan <code>accountable_id</code> Receipt; klien tidak perlu mengirim ID akun internal. Example: <code>5001</code></p>
                     </div>
                                     </details>
         </div>
@@ -919,16 +920,16 @@ You can check the Dev Tools console for debugging information.</code></pre>
 <p>Nominal rincian. Example: <code>100000</code></p>
                     </div>
                                                                 <div style="margin-left: 28px; clear: unset;">
-                        <b style="line-height: 2;"><code>fund_source_id</code></b>&nbsp;&nbsp;
+                        <b style="line-height: 2;"><code>external_fund_source_id</code></b>&nbsp;&nbsp;
 <small>integer</small>&nbsp;
  &nbsp;
  &nbsp;
                 <input type="number" style="display: none"
-               step="any"               name="receipt_details.*.fund_source_id"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
-               value="1"
+               step="any"               name="receipt_details.*.external_fund_source_id"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
+               value="6001"
                data-component="body">
     <br>
-<p>ID sumber dana. Example: <code>1</code></p>
+<p>ID sumber dana pada sistem eksternal (dicocokkan dengan <code>fund_sources.external_source_id</code> untuk menentukan <code>fund_source_id</code> internal). Example: <code>6001</code></p>
                     </div>
                                                                 <div style="margin-left: 28px; clear: unset;">
                         <b style="line-height: 2;"><code>external_receipt_detail_id</code></b>&nbsp;&nbsp;
@@ -953,18 +954,6 @@ You can check the Dev Tools console for debugging information.</code></pre>
                data-component="body">
     <br>
 <p>ID donatur pada sistem eksternal. Example: <code>8001</code></p>
-                    </div>
-                                                                <div style="margin-left: 28px; clear: unset;">
-                        <b style="line-height: 2;"><code>external_fund_source_id</code></b>&nbsp;&nbsp;
-<small>integer</small>&nbsp;
-<i>optional</i> &nbsp;
- &nbsp;
-                <input type="number" style="display: none"
-               step="any"               name="receipt_details.*.external_fund_source_id"                data-endpoint="POSTapi-account-transactions-reconciliation-match"
-               value="6001"
-               data-component="body">
-    <br>
-<p>ID sumber dana pada sistem eksternal. Example: <code>6001</code></p>
                     </div>
                                     </details>
         </div>
@@ -1027,591 +1016,6 @@ You can check the Dev Tools console for debugging information.</code></pre>
         </label>
     <br>
 <p>Langsung setujui transaksi setelah pengajuan approval. Example: <code>false</code></p>
-        </div>
-        </form>
-
-                    <h2 id="manajemen-transaksi-akun-GETapi-account-transactions--id-">Ambil Detail Mutasi Bank</h2>
-
-<p>
-</p>
-
-<p>Mengambil detail data mutasi bank berdasarkan ID.</p>
-
-<span id="example-requests-GETapi-account-transactions--id-">
-<blockquote>Example request:</blockquote>
-
-
-<div class="bash-example">
-    <pre><code class="language-bash">curl --request GET \
-    --get "http://localhost:8000/api/account-transactions/1" \
-    --header "Content-Type: application/json" \
-    --header "Accept: application/json"</code></pre></div>
-
-
-<div class="javascript-example">
-    <pre><code class="language-javascript">const url = new URL(
-    "http://localhost:8000/api/account-transactions/1"
-);
-
-const headers = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-};
-
-
-fetch(url, {
-    method: "GET",
-    headers,
-}).then(response =&gt; response.json());</code></pre></div>
-
-</span>
-
-<span id="example-responses-GETapi-account-transactions--id-">
-            <blockquote>
-            <p>Example response (200):</p>
-        </blockquote>
-                <pre>
-
-<code class="language-json" style="max-height: 300px;">{
-    &quot;success&quot;: true,
-    &quot;message&quot;: &quot;Data mutasi bank berhasil diambil.&quot;,
-    &quot;data&quot;: {
-        &quot;id&quot;: 1,
-        &quot;journal_id&quot;: null,
-        &quot;bank_account_id&quot;: null,
-        &quot;source_id&quot;: null,
-        &quot;bank_code&quot;: &quot;1&quot;,
-        &quot;bank_name&quot;: &quot;a&quot;,
-        &quot;debit&quot;: &quot;0.00&quot;,
-        &quot;credit&quot;: &quot;100.00&quot;,
-        &quot;transaction_date&quot;: &quot;2026-08-01&quot;,
-        &quot;transaction_time&quot;: null,
-        &quot;description&quot;: &quot;test&quot;,
-        &quot;reference&quot;: &quot;trx-12345&quot;,
-        &quot;is_matched&quot;: false,
-        &quot;created_at&quot;: &quot;2026-08-31&quot;,
-        &quot;updated_at&quot;: &quot;2026-08-31&quot;,
-        &quot;deleted_at&quot;: null
-    }
-}</code>
- </pre>
-    </span>
-<span id="execution-results-GETapi-account-transactions--id-" hidden>
-    <blockquote>Received response<span
-                id="execution-response-status-GETapi-account-transactions--id-"></span>:
-    </blockquote>
-    <pre class="json"><code id="execution-response-content-GETapi-account-transactions--id-"
-      data-empty-response-text="<Empty response>" style="max-height: 400px;"></code></pre>
-</span>
-<span id="execution-error-GETapi-account-transactions--id-" hidden>
-    <blockquote>Request failed with error:</blockquote>
-    <pre><code id="execution-error-message-GETapi-account-transactions--id-">
-
-Tip: Check that you&#039;re properly connected to the network.
-If you&#039;re a maintainer of ths API, verify that your API is running and you&#039;ve enabled CORS.
-You can check the Dev Tools console for debugging information.</code></pre>
-</span>
-<form id="form-GETapi-account-transactions--id-" data-method="GET"
-      data-path="api/account-transactions/{id}"
-      data-authed="0"
-      data-hasfiles="0"
-      data-isarraybody="0"
-      autocomplete="off"
-      onsubmit="event.preventDefault(); executeTryOut('GETapi-account-transactions--id-', this);">
-    <h3>
-        Request&nbsp;&nbsp;&nbsp;
-                    <button type="button"
-                    style="background-color: #8fbcd4; padding: 5px 10px; border-radius: 5px; border-width: thin;"
-                    id="btn-tryout-GETapi-account-transactions--id-"
-                    onclick="tryItOut('GETapi-account-transactions--id-');">Try it out ⚡
-            </button>
-            <button type="button"
-                    style="background-color: #c97a7e; padding: 5px 10px; border-radius: 5px; border-width: thin;"
-                    id="btn-canceltryout-GETapi-account-transactions--id-"
-                    onclick="cancelTryOut('GETapi-account-transactions--id-');" hidden>Cancel 🛑
-            </button>&nbsp;&nbsp;
-            <button type="submit"
-                    style="background-color: #6ac174; padding: 5px 10px; border-radius: 5px; border-width: thin;"
-                    id="btn-executetryout-GETapi-account-transactions--id-"
-                    data-initial-text="Send Request 💥"
-                    data-loading-text="⏱ Sending..."
-                    hidden>Send Request 💥
-            </button>
-            </h3>
-            <p>
-            <small class="badge badge-green">GET</small>
-            <b><code>api/account-transactions/{id}</code></b>
-        </p>
-                <h4 class="fancy-heading-panel"><b>Headers</b></h4>
-                                <div style="padding-left: 28px; clear: unset;">
-                <b style="line-height: 2;"><code>Content-Type</code></b>&nbsp;&nbsp;
-&nbsp;
- &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="Content-Type"                data-endpoint="GETapi-account-transactions--id-"
-               value="application/json"
-               data-component="header">
-    <br>
-<p>Example: <code>application/json</code></p>
-            </div>
-                                <div style="padding-left: 28px; clear: unset;">
-                <b style="line-height: 2;"><code>Accept</code></b>&nbsp;&nbsp;
-&nbsp;
- &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="Accept"                data-endpoint="GETapi-account-transactions--id-"
-               value="application/json"
-               data-component="header">
-    <br>
-<p>Example: <code>application/json</code></p>
-            </div>
-                        <h4 class="fancy-heading-panel"><b>URL Parameters</b></h4>
-                    <div style="padding-left: 28px; clear: unset;">
-                <b style="line-height: 2;"><code>id</code></b>&nbsp;&nbsp;
-<small>integer</small>&nbsp;
- &nbsp;
- &nbsp;
-                <input type="number" style="display: none"
-               step="any"               name="id"                data-endpoint="GETapi-account-transactions--id-"
-               value="1"
-               data-component="url">
-    <br>
-<p>ID dari mutasi bank. Example: <code>1</code></p>
-            </div>
-                    </form>
-
-                    <h2 id="manajemen-transaksi-akun-PATCHapi-account-transactions--id-">Update Mutasi Bank</h2>
-
-<p>
-</p>
-
-<p>Mengupdate data mutasi bank berdasarkan ID.</p>
-
-<span id="example-requests-PATCHapi-account-transactions--id-">
-<blockquote>Example request:</blockquote>
-
-
-<div class="bash-example">
-    <pre><code class="language-bash">curl --request PATCH \
-    "http://localhost:8000/api/account-transactions/1" \
-    --header "Content-Type: application/json" \
-    --header "Accept: application/json" \
-    --data "{
-    \"debit\": \"0.00\",
-    \"credit\": \"100.00\",
-    \"transaction_date\": \"2026-08-01\",
-    \"transaction_time\": \"10:00:00\",
-    \"description\": \"Pembayaran layanan\",
-    \"reference\": \"trx-12345\",
-    \"fee_amount\": \"0.00\",
-    \"is_matched\": true
-}"
-</code></pre></div>
-
-
-<div class="javascript-example">
-    <pre><code class="language-javascript">const url = new URL(
-    "http://localhost:8000/api/account-transactions/1"
-);
-
-const headers = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-};
-
-let body = {
-    "debit": "0.00",
-    "credit": "100.00",
-    "transaction_date": "2026-08-01",
-    "transaction_time": "10:00:00",
-    "description": "Pembayaran layanan",
-    "reference": "trx-12345",
-    "fee_amount": "0.00",
-    "is_matched": true
-};
-
-fetch(url, {
-    method: "PATCH",
-    headers,
-    body: JSON.stringify(body),
-}).then(response =&gt; response.json());</code></pre></div>
-
-</span>
-
-<span id="example-responses-PATCHapi-account-transactions--id-">
-            <blockquote>
-            <p>Example response (200):</p>
-        </blockquote>
-                <pre>
-
-<code class="language-json" style="max-height: 300px;">{
-    &quot;success&quot;: true,
-    &quot;message&quot;: &quot;Data mutasi bank berhasil diperbarui.&quot;,
-    &quot;data&quot;: {
-        &quot;id&quot;: 1,
-        &quot;description&quot;: &quot;Pembayaran layanan&quot;,
-        &quot;is_matched&quot;: true,
-        &quot;updated_at&quot;: &quot;2026-10-28&quot;
-    }
-}</code>
- </pre>
-    </span>
-<span id="execution-results-PATCHapi-account-transactions--id-" hidden>
-    <blockquote>Received response<span
-                id="execution-response-status-PATCHapi-account-transactions--id-"></span>:
-    </blockquote>
-    <pre class="json"><code id="execution-response-content-PATCHapi-account-transactions--id-"
-      data-empty-response-text="<Empty response>" style="max-height: 400px;"></code></pre>
-</span>
-<span id="execution-error-PATCHapi-account-transactions--id-" hidden>
-    <blockquote>Request failed with error:</blockquote>
-    <pre><code id="execution-error-message-PATCHapi-account-transactions--id-">
-
-Tip: Check that you&#039;re properly connected to the network.
-If you&#039;re a maintainer of ths API, verify that your API is running and you&#039;ve enabled CORS.
-You can check the Dev Tools console for debugging information.</code></pre>
-</span>
-<form id="form-PATCHapi-account-transactions--id-" data-method="PATCH"
-      data-path="api/account-transactions/{id}"
-      data-authed="0"
-      data-hasfiles="0"
-      data-isarraybody="0"
-      autocomplete="off"
-      onsubmit="event.preventDefault(); executeTryOut('PATCHapi-account-transactions--id-', this);">
-    <h3>
-        Request&nbsp;&nbsp;&nbsp;
-                    <button type="button"
-                    style="background-color: #8fbcd4; padding: 5px 10px; border-radius: 5px; border-width: thin;"
-                    id="btn-tryout-PATCHapi-account-transactions--id-"
-                    onclick="tryItOut('PATCHapi-account-transactions--id-');">Try it out ⚡
-            </button>
-            <button type="button"
-                    style="background-color: #c97a7e; padding: 5px 10px; border-radius: 5px; border-width: thin;"
-                    id="btn-canceltryout-PATCHapi-account-transactions--id-"
-                    onclick="cancelTryOut('PATCHapi-account-transactions--id-');" hidden>Cancel 🛑
-            </button>&nbsp;&nbsp;
-            <button type="submit"
-                    style="background-color: #6ac174; padding: 5px 10px; border-radius: 5px; border-width: thin;"
-                    id="btn-executetryout-PATCHapi-account-transactions--id-"
-                    data-initial-text="Send Request 💥"
-                    data-loading-text="⏱ Sending..."
-                    hidden>Send Request 💥
-            </button>
-            </h3>
-            <p>
-            <small class="badge badge-purple">PATCH</small>
-            <b><code>api/account-transactions/{id}</code></b>
-        </p>
-                <h4 class="fancy-heading-panel"><b>Headers</b></h4>
-                                <div style="padding-left: 28px; clear: unset;">
-                <b style="line-height: 2;"><code>Content-Type</code></b>&nbsp;&nbsp;
-&nbsp;
- &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="Content-Type"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="application/json"
-               data-component="header">
-    <br>
-<p>Example: <code>application/json</code></p>
-            </div>
-                                <div style="padding-left: 28px; clear: unset;">
-                <b style="line-height: 2;"><code>Accept</code></b>&nbsp;&nbsp;
-&nbsp;
- &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="Accept"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="application/json"
-               data-component="header">
-    <br>
-<p>Example: <code>application/json</code></p>
-            </div>
-                        <h4 class="fancy-heading-panel"><b>URL Parameters</b></h4>
-                    <div style="padding-left: 28px; clear: unset;">
-                <b style="line-height: 2;"><code>id</code></b>&nbsp;&nbsp;
-<small>integer</small>&nbsp;
- &nbsp;
- &nbsp;
-                <input type="number" style="display: none"
-               step="any"               name="id"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="1"
-               data-component="url">
-    <br>
-<p>ID dari mutasi bank. Example: <code>1</code></p>
-            </div>
-                            <h4 class="fancy-heading-panel"><b>Body Parameters</b></h4>
-        <div style=" padding-left: 28px;  clear: unset;">
-            <b style="line-height: 2;"><code>debit</code></b>&nbsp;&nbsp;
-<small>decimal</small>&nbsp;
-<i>optional</i> &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="debit"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="0.00"
-               data-component="body">
-    <br>
-<p>Jumlah debit. Example: <code>0.00</code></p>
-        </div>
-                <div style=" padding-left: 28px;  clear: unset;">
-            <b style="line-height: 2;"><code>credit</code></b>&nbsp;&nbsp;
-<small>decimal</small>&nbsp;
-<i>optional</i> &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="credit"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="100.00"
-               data-component="body">
-    <br>
-<p>Jumlah kredit. Example: <code>100.00</code></p>
-        </div>
-                <div style=" padding-left: 28px;  clear: unset;">
-            <b style="line-height: 2;"><code>transaction_date</code></b>&nbsp;&nbsp;
-<small>date</small>&nbsp;
-<i>optional</i> &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="transaction_date"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="2026-08-01"
-               data-component="body">
-    <br>
-<p>Tanggal transaksi. Example: <code>2026-08-01</code></p>
-        </div>
-                <div style=" padding-left: 28px;  clear: unset;">
-            <b style="line-height: 2;"><code>transaction_time</code></b>&nbsp;&nbsp;
-<small>string</small>&nbsp;
-<i>optional</i> &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="transaction_time"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="10:00:00"
-               data-component="body">
-    <br>
-<p>Waktu transaksi. Example: <code>10:00:00</code></p>
-        </div>
-                <div style=" padding-left: 28px;  clear: unset;">
-            <b style="line-height: 2;"><code>description</code></b>&nbsp;&nbsp;
-<small>string</small>&nbsp;
-<i>optional</i> &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="description"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="Pembayaran layanan"
-               data-component="body">
-    <br>
-<p>Deskripsi transaksi. Example: <code>Pembayaran layanan</code></p>
-        </div>
-                <div style=" padding-left: 28px;  clear: unset;">
-            <b style="line-height: 2;"><code>reference</code></b>&nbsp;&nbsp;
-<small>string</small>&nbsp;
-<i>optional</i> &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="reference"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="trx-12345"
-               data-component="body">
-    <br>
-<p>Referensi transaksi. Example: <code>trx-12345</code></p>
-        </div>
-                <div style=" padding-left: 28px;  clear: unset;">
-            <b style="line-height: 2;"><code>fee_amount</code></b>&nbsp;&nbsp;
-<small>decimal</small>&nbsp;
-<i>optional</i> &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="fee_amount"                data-endpoint="PATCHapi-account-transactions--id-"
-               value="0.00"
-               data-component="body">
-    <br>
-<p>Biaya transaksi. Example: <code>0.00</code></p>
-        </div>
-                <div style=" padding-left: 28px;  clear: unset;">
-            <b style="line-height: 2;"><code>is_matched</code></b>&nbsp;&nbsp;
-<small>boolean</small>&nbsp;
-<i>optional</i> &nbsp;
- &nbsp;
-                <label data-endpoint="PATCHapi-account-transactions--id-" style="display: none">
-            <input type="radio" name="is_matched"
-                   value="true"
-                   data-endpoint="PATCHapi-account-transactions--id-"
-                   data-component="body"             >
-            <code>true</code>
-        </label>
-        <label data-endpoint="PATCHapi-account-transactions--id-" style="display: none">
-            <input type="radio" name="is_matched"
-                   value="false"
-                   data-endpoint="PATCHapi-account-transactions--id-"
-                   data-component="body"             >
-            <code>false</code>
-        </label>
-    <br>
-<p>Status penyesuaian. Example: <code>true</code></p>
-        </div>
-        </form>
-
-                    <h2 id="manajemen-transaksi-akun-PATCHapi-account-transactions-batch-update">Batch Update Mutasi Bank (is_matched = true)</h2>
-
-<p>
-</p>
-
-<p>Mengupdate status is_matched menjadi true untuk beberapa ID sekaligus.</p>
-
-<span id="example-requests-PATCHapi-account-transactions-batch-update">
-<blockquote>Example request:</blockquote>
-
-
-<div class="bash-example">
-    <pre><code class="language-bash">curl --request PATCH \
-    "http://localhost:8000/api/account-transactions/batch-update" \
-    --header "Content-Type: application/json" \
-    --header "Accept: application/json" \
-    --data "{
-    \"ids\": [
-        1,
-        2,
-        3,
-        4,
-        5
-    ]
-}"
-</code></pre></div>
-
-
-<div class="javascript-example">
-    <pre><code class="language-javascript">const url = new URL(
-    "http://localhost:8000/api/account-transactions/batch-update"
-);
-
-const headers = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-};
-
-let body = {
-    "ids": [
-        1,
-        2,
-        3,
-        4,
-        5
-    ]
-};
-
-fetch(url, {
-    method: "PATCH",
-    headers,
-    body: JSON.stringify(body),
-}).then(response =&gt; response.json());</code></pre></div>
-
-</span>
-
-<span id="example-responses-PATCHapi-account-transactions-batch-update">
-            <blockquote>
-            <p>Example response (200):</p>
-        </blockquote>
-                <pre>
-
-<code class="language-json" style="max-height: 300px;">{
-    &quot;success&quot;: true,
-    &quot;message&quot;: &quot;Proses batch update selesai.&quot;,
-    &quot;data&quot;: {
-        &quot;success_count&quot;: 3,
-        &quot;failed_count&quot;: 2,
-        &quot;failed_ids&quot;: [
-            4,
-            5
-        ]
-    }
-}</code>
- </pre>
-    </span>
-<span id="execution-results-PATCHapi-account-transactions-batch-update" hidden>
-    <blockquote>Received response<span
-                id="execution-response-status-PATCHapi-account-transactions-batch-update"></span>:
-    </blockquote>
-    <pre class="json"><code id="execution-response-content-PATCHapi-account-transactions-batch-update"
-      data-empty-response-text="<Empty response>" style="max-height: 400px;"></code></pre>
-</span>
-<span id="execution-error-PATCHapi-account-transactions-batch-update" hidden>
-    <blockquote>Request failed with error:</blockquote>
-    <pre><code id="execution-error-message-PATCHapi-account-transactions-batch-update">
-
-Tip: Check that you&#039;re properly connected to the network.
-If you&#039;re a maintainer of ths API, verify that your API is running and you&#039;ve enabled CORS.
-You can check the Dev Tools console for debugging information.</code></pre>
-</span>
-<form id="form-PATCHapi-account-transactions-batch-update" data-method="PATCH"
-      data-path="api/account-transactions/batch-update"
-      data-authed="0"
-      data-hasfiles="0"
-      data-isarraybody="0"
-      autocomplete="off"
-      onsubmit="event.preventDefault(); executeTryOut('PATCHapi-account-transactions-batch-update', this);">
-    <h3>
-        Request&nbsp;&nbsp;&nbsp;
-                    <button type="button"
-                    style="background-color: #8fbcd4; padding: 5px 10px; border-radius: 5px; border-width: thin;"
-                    id="btn-tryout-PATCHapi-account-transactions-batch-update"
-                    onclick="tryItOut('PATCHapi-account-transactions-batch-update');">Try it out ⚡
-            </button>
-            <button type="button"
-                    style="background-color: #c97a7e; padding: 5px 10px; border-radius: 5px; border-width: thin;"
-                    id="btn-canceltryout-PATCHapi-account-transactions-batch-update"
-                    onclick="cancelTryOut('PATCHapi-account-transactions-batch-update');" hidden>Cancel 🛑
-            </button>&nbsp;&nbsp;
-            <button type="submit"
-                    style="background-color: #6ac174; padding: 5px 10px; border-radius: 5px; border-width: thin;"
-                    id="btn-executetryout-PATCHapi-account-transactions-batch-update"
-                    data-initial-text="Send Request 💥"
-                    data-loading-text="⏱ Sending..."
-                    hidden>Send Request 💥
-            </button>
-            </h3>
-            <p>
-            <small class="badge badge-purple">PATCH</small>
-            <b><code>api/account-transactions/batch-update</code></b>
-        </p>
-                <h4 class="fancy-heading-panel"><b>Headers</b></h4>
-                                <div style="padding-left: 28px; clear: unset;">
-                <b style="line-height: 2;"><code>Content-Type</code></b>&nbsp;&nbsp;
-&nbsp;
- &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="Content-Type"                data-endpoint="PATCHapi-account-transactions-batch-update"
-               value="application/json"
-               data-component="header">
-    <br>
-<p>Example: <code>application/json</code></p>
-            </div>
-                                <div style="padding-left: 28px; clear: unset;">
-                <b style="line-height: 2;"><code>Accept</code></b>&nbsp;&nbsp;
-&nbsp;
- &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="Accept"                data-endpoint="PATCHapi-account-transactions-batch-update"
-               value="application/json"
-               data-component="header">
-    <br>
-<p>Example: <code>application/json</code></p>
-            </div>
-                                <h4 class="fancy-heading-panel"><b>Body Parameters</b></h4>
-        <div style=" padding-left: 28px;  clear: unset;">
-            <b style="line-height: 2;"><code>ids</code></b>&nbsp;&nbsp;
-<small>string[]</small>&nbsp;
- &nbsp;
- &nbsp;
-                <input type="text" style="display: none"
-                              name="ids[0]"                data-endpoint="PATCHapi-account-transactions-batch-update"
-               data-component="body">
-        <input type="text" style="display: none"
-               name="ids[1]"                data-endpoint="PATCHapi-account-transactions-batch-update"
-               data-component="body">
-    <br>
-<p>Daftar ID yang akan diupdate.</p>
         </div>
         </form>
 
